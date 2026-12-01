@@ -1,6 +1,61 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 
+// ===== الوضع الليلي / النهاري (بيتحفظ على نفس الجهاز) =====
+const THEME_CSS = `html[data-theme="dark"] body{background:#121820;color:#e8ecf0}
+html[data-theme="dark"] .card{background:#1e2733;box-shadow:0 1px 3px #0008}
+html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea{background:#121820;color:#e8ecf0;border-color:#3a4655}
+html[data-theme="dark"] button.sec{background:#33404f;color:#fff}
+html[data-theme="dark"] label.opt{border-color:#3a4655}
+html[data-theme="dark"] .bar{background:#3a4655}
+html[data-theme="dark"] .muted{color:#9aa7b5}
+html[data-theme="dark"] .msg{background:#4a3d12;color:#fff}
+html[data-theme="dark"] .ok{color:#5fd38d}
+html[data-theme="dark"] .bad{color:#ff8a7a}
+html[data-theme="dark"] a{color:#8ec5ff}
+html[data-theme="dark"] summary{cursor:pointer}
+.theme-fab{position:fixed;bottom:12px;left:12px;z-index:5;border-radius:99px;padding:8px 12px;font-size:1.1em}`;
+const themeStyle = document.createElement("style");
+themeStyle.textContent = THEME_CSS;
+document.head.appendChild(themeStyle);
+const getTheme = () => { try { return localStorage.getItem("theme") || "light"; } catch (e) { return "light"; } };
+const applyTheme = (t) => { document.documentElement.setAttribute("data-theme", t); try { localStorage.setItem("theme", t); } catch (e) {} };
+applyTheme(getTheme());
+const themeIcon = () => (getTheme() === "dark" ? "☀️" : "🌙");
+function bindTheme(btn) {
+  if (!btn) return;
+  btn.onclick = () => { applyTheme(getTheme() === "dark" ? "light" : "dark"); document.querySelectorAll("[data-themebtn]").forEach((b) => { b.textContent = themeIcon(); }); };
+}
+
+// ===== زخرفة خفيفة: رسومات شفافة وتأثيرات بسيطة (CSS و SVG جوه الكود، من غير ملفات خارجية) =====
+const patternSvg = (c) => `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="40" cy="40" r="14"/><ellipse cx="40" cy="40" rx="26" ry="9" transform="rotate(30 40 40)"/><ellipse cx="40" cy="40" rx="26" ry="9" transform="rotate(-30 40 40)"/>
+<path d="M150 30v26M137 43h26"/><path d="M200 40l18 30h-36z"/>
+<text x="30" y="150" font-size="34" font-family="serif" fill="${c}" stroke="none">π</text><text x="110" y="130" font-size="30" font-family="serif" fill="${c}" stroke="none">Σ</text>
+<path d="M170 120h46v34h-46z M193 120v34"/><path d="M60 200a22 22 0 0 1 44 0z"/><circle cx="150" cy="200" r="3"/><circle cx="170" cy="190" r="3"/><circle cx="190" cy="205" r="3"/>
+<path d="M20 100h20l6-12 8 24 6-12h20"/></svg>`;
+const patLight = "url(\"data:image/svg+xml;utf8," + encodeURIComponent(patternSvg("#1f3a5f")) + "\")";
+const patDark = "url(\"data:image/svg+xml;utf8," + encodeURIComponent(patternSvg("#ffffff")) + "\")";
+const POLISH_CSS = `
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:${patLight};background-size:240px 240px;opacity:.07}
+html[data-theme="dark"] body::before{background-image:${patDark};opacity:.05}
+header{background:linear-gradient(135deg,#1f3a5f,#2f5282)}
+.card{border:1px solid rgba(31,58,95,.08);transition:box-shadow .2s ease,transform .2s ease;animation:cardin .35s ease both}
+html[data-theme="dark"] .card{border-color:rgba(255,255,255,.07)}
+@media (hover:hover){.card:hover{box-shadow:0 6px 16px rgba(0,0,0,.14);transform:translateY(-2px)}}
+button{transition:transform .12s ease,box-shadow .12s ease,filter .12s ease;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+button:hover{filter:brightness(1.06)}
+button:active{transform:scale(.97)}
+.bar>div{background:linear-gradient(90deg,#2e9e5b,#7bd389);transition:width .5s ease}
+.login-art{display:block;margin:0 auto 6px;width:72px;height:72px;opacity:.9}
+.hero-strip{height:4px;border-radius:4px;background:linear-gradient(90deg,#e9a23b,#2e9e5b,#2f5282);margin:-4px 0 10px}
+@keyframes cardin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.card,button,.bar>div{animation:none!important;transition:none!important}}
+@media (max-width:480px){body::before{background-size:180px 180px}}
+`;
+themeStyle.textContent += POLISH_CSS;
+const CAP_ART = `<svg class="login-art" viewBox="0 0 64 64" fill="none" stroke="#e9a23b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 24L32 10l28 14-28 14z"/><path d="M16 30v12c0 4 8 8 16 8s16-4 16-8V30"/><path d="M56 26v16"/></svg>`;
+
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $app = document.getElementById("app");
 const state = { profile: null, tab: "home", msg: "" };
@@ -29,24 +84,26 @@ function msgHtml() { const m = state.msg; state.msg = ""; return m ? `<div class
 
 function shell(inner) {
   const p = state.profile;
-  const tabs = [["home", "الرئيسية"], ["videos", "المحاضرات"], ["exams", "الامتحانات"], ["books", "الكتب"], ["board", "المتصدرين"]];
+  const tabs = [["home", "الرئيسية"], ["videos", "المحاضرات"], ["exams", "الامتحانات"], ["mistakes", "بنك الأخطاء"], ["books", "الكتب"], ["board", "المتصدرين"]];
   if (isAdmin()) tabs.push(["admin", "إدارة"]);
   render(`<header><strong>منصة التعلم</strong>
     <nav>${tabs.map(([k, l]) => `<button data-tab="${k}" class="${state.tab === k ? "on" : ""}">${l}</button>`).join("")}
-    <button id="out" class="sec">خروج</button></nav></header>
+    <button id="out" class="sec">خروج</button> <button id="theme" class="sec" data-themebtn title="الوضع الليلي / النهاري">${themeIcon()}</button></nav></header>
     <main>${msgHtml()}${inner}</main>`);
   document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => go(b.dataset.tab));
-  document.getElementById("out").onclick = async () => { await sb.auth.signOut(); state.profile = null; start(); };
+  bindTheme(document.getElementById("theme"));
+  document.getElementById("out").onclick = async () => { await sb.auth.signOut(); state.profile = null; state.prevSeen = undefined; start(); };
 }
 
-async function go(tab) { state.tab = tab; await loadProfile(); (views[tab] || views.home)(); }
+async function go(tab) { stopTrackers(); state.tab = tab; await loadProfile(); (views[tab] || views.home)(); }
 
 function authView() {
-  render(`<main><div class="card"><h2>تسجيل الدخول</h2>${msgHtml()}
+  render(`<main><div class="card">${CAP_ART}<h2 style="text-align:center">تسجيل الدخول</h2>${msgHtml()}
     <div id="nameRow" style="display:none"><label>الاسم</label><input id="name"></div>
     <label>الإيميل</label><input id="email" type="email" dir="ltr">
     <label>كلمة السر (٦ حروف على الأقل)</label><input id="pw" type="password" dir="ltr">
-    <button id="login">دخول</button> <button id="signup" class="sec">حساب جديد</button></div></main>`);
+    <button id="login">دخول</button> <button id="signup" class="sec">حساب جديد</button></div></main><button class="sec theme-fab" id="themeA" data-themebtn>${themeIcon()}</button>`);
+  bindTheme(document.getElementById("themeA"));
   const val = (id) => document.getElementById(id).value.trim();
   document.getElementById("login").onclick = async () => {
     const { error } = await sb.auth.signInWithPassword({ email: val("email"), password: document.getElementById("pw").value });
@@ -61,27 +118,153 @@ function authView() {
   };
 }
 
-const views = {
-  async home() {
-    const p = state.profile;
-    const into = p.points % 100;
-    shell(`<div class="card"><h2>أهلاً ${esc(p.name)}</h2>
-      <p>المستوى <strong>${level(p.points)}</strong> · النقاط <strong>${p.points}</strong></p>
-      <div class="bar"><div style="width:${into}%"></div></div>
-      <p class="muted">باقي ${100 - into} نقطة للمستوى الجاي. المحاضرة بتديك نقاطها مرة واحدة، والامتحان بيديك ٥ نقاط لكل إجابة صح (أحسن نتيجة بس).</p></div>`);
-  },
-  async videos() {
-    const [{ data: vids }, { data: done }] = await Promise.all([
-      sb.from("videos").select("*").order("id"), sb.from("completions").select("video_id")]);
-    const doneSet = new Set((done || []).map((d) => d.video_id));
-    shell(`<h2>المحاضرات</h2>` + ((vids || []).map((v) => `<div class="card"><h3>${esc(v.title)}</h3>
-      <div class="video">${v.video_url ? `<video controls playsinline preload="metadata" src="${esc(safeUrl(v.video_url))}" style="width:100%;height:100%"></video>` : `<iframe src="https://www.youtube-nocookie.com/embed/${esc(v.youtube_id)}" allowfullscreen loading="lazy"></iframe>`}</div>
-      ${doneSet.has(v.id) ? `<span class="ok">✔ تمت (اتحسبت نقاطها)</span>` : `<button data-done="${v.id}">خلصت المحاضرة (+${v.points} نقطة)</button>`}</div>`).join("") || "<p>مفيش محاضرات لسه.</p>"));
+// ===== تتبع مشاهدة المحاضرات =====
+let trackerStops = [];
+function stopTrackers() { trackerStops.forEach((f) => { try { f(); } catch (e) {} }); trackerStops = []; }
+
+function createTracker(v, startPct, alreadyDone) {
+  let pending = 0, last = null, dur = 0, busy = false, pos = 0, completed = alreadyDone;
+  const setUi = (pct, isDone, gained) => {
+    const bar = document.getElementById("pb" + v.id), txt = document.getElementById("pt" + v.id);
+    if (bar) bar.style.width = pct + "%";
+    if (txt) txt.textContent = isDone ? `✔ اكتملت${gained ? ` · +${gained} نقطة` : " واتحسبت نقاطها"}` : `شاهدت ${pct}% (بتكتمل عند 90% وبتديك ${v.points} نقطة)`;
+  };
+  async function flush() {
+    if (busy || pending < 1 || !dur) return;
+    const delta = pending; pending = 0; busy = true;
+    const { data, error } = await sb.rpc("save_video_progress", { p_video: v.id, p_position: pos, p_delta: delta, p_duration: dur });
+    busy = false;
+    if (error) { pending += delta; return; }
+    completed = completed || data.completed;
+    setUi(completed ? Math.max(data.percent, 90) : data.percent, completed, data.gained);
+  }
+  return {
+    // t = الموضع الحالي بالثواني، playing = الفيديو شغال فعلاً
+    tick(t, duration, playing) {
+      if (duration > 0) dur = duration;
+      pos = t;
+      if (playing && last !== null) { const d = t - last; if (d > 0 && d < 4) pending += d; }
+      last = playing ? t : null;
+      if (pending >= 15) flush();
+    },
+    reset() { last = null; },
+    flush,
+  };
+}
+
+function trackNative(v, tr, startPos) {
+  const el = document.getElementById("pv" + v.id);
+  if (!el) return;
+  el.addEventListener("loadedmetadata", () => { if (startPos > 0) el.currentTime = startPos; });
+  el.addEventListener("timeupdate", () => tr.tick(el.currentTime, el.duration, !el.paused && !el.seeking));
+  el.addEventListener("seeking", () => tr.reset());
+  ["pause", "ended"].forEach((ev) => el.addEventListener(ev, () => { tr.tick(el.currentTime, el.duration, false); tr.flush(); }));
+  const onHide = () => { if (document.hidden) { tr.tick(el.currentTime, el.duration, false); tr.flush(); } };
+  document.addEventListener("visibilitychange", onHide);
+  trackerStops.push(() => { tr.tick(el.currentTime, el.duration, false); tr.flush(); document.removeEventListener("visibilitychange", onHide); });
+}
+
+let ytReady = null;
+function loadYouTubeApi() {
+  if (ytReady) return ytReady;
+  ytReady = new Promise((resolve, reject) => {
+    if (window.YT && window.YT.Player) return resolve();
+    const prev = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => { if (prev) prev(); resolve(); };
+    const sc = document.createElement("script");
+    sc.src = "https://www.youtube.com/iframe_api";
+    sc.onerror = reject;
+    document.head.appendChild(sc);
+    setTimeout(() => reject(new Error("timeout")), 10000);
+  });
+  return ytReady;
+}
+
+async function trackYouTube(v, tr, startPos) {
+  const holder = document.getElementById("yt" + v.id);
+  if (!holder) return;
+  try {
+    await loadYouTubeApi();
+  } catch (e) {
+    holder.parentElement.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${esc(v.youtube_id)}" allowfullscreen loading="lazy"></iframe>`;
+    const fb = document.getElementById("pf" + v.id);
+    if (fb) fb.innerHTML = `<p class="muted">تعذر تتبع المشاهدة تلقائياً.</p><button data-done="${v.id}">خلصت المحاضرة (+${v.points} نقطة)</button>`;
     document.querySelectorAll("[data-done]").forEach((b) => b.onclick = async () => {
       const { data, error } = await sb.rpc("complete_video", { p_video: Number(b.dataset.done) });
       flash(error ? "حصل خطأ: " + error.message : data > 0 ? `+${data} نقطة` : "اتحسبت قبل كده");
       go("videos");
     });
+    return;
+  }
+  let player;
+  player = new window.YT.Player("yt" + v.id, {
+    host: "https://www.youtube-nocookie.com",
+    videoId: v.youtube_id,
+    width: "100%", height: "100%",
+    playerVars: { rel: 0, playsinline: 1, start: Math.floor(startPos || 0) },
+  });
+  const timer = setInterval(() => {
+    try {
+      if (!player || !player.getCurrentTime) return;
+      const playing = player.getPlayerState() === 1;
+      tr.tick(player.getCurrentTime(), player.getDuration(), playing);
+      if (!playing) tr.flush();
+    } catch (e) {}
+  }, 1000);
+  const onHide = () => { if (document.hidden) tr.flush(); };
+  document.addEventListener("visibilitychange", onHide);
+  trackerStops.push(() => { clearInterval(timer); tr.flush(); document.removeEventListener("visibilitychange", onHide); try { player.destroy(); } catch (e) {} });
+}
+
+const views = {
+  async home() {
+    const p = state.profile;
+    const into = p.points % 100;
+    const { data: anns } = await sb.from("announcements").select("*").order("id", { ascending: false }).limit(3);
+    const away = state.prevSeen ? Math.floor((Date.now() - new Date(state.prevSeen).getTime()) / 86400000) : 0;
+    shell(`${away >= 3 ? `<div class="msg">وحشتنا! آخر مرة دخلت من ${away} يوم. ابدأ بمحاضرة أو امتحان النهاردة وكمّل من مكانك.</div>` : ""}
+      ${(anns || []).map((a) => `<div class="card" style="border-right:4px solid #e9a23b"><strong>📢 إعلان</strong><p style="white-space:pre-wrap">${esc(a.body)}</p><p class="muted">${new Date(a.created_at).toLocaleDateString("ar-EG")}</p></div>`).join("")}
+      <div class="card"><div class="hero-strip"></div><h2>أهلاً ${esc(p.name)}</h2>
+      <p>المستوى <strong>${level(p.points)}</strong> · النقاط <strong>${p.points}</strong></p>
+      <div class="bar"><div style="width:${into}%"></div></div>
+      <p class="muted">باقي ${100 - into} نقطة للمستوى الجاي. المحاضرة بتديك نقاطها مرة واحدة، والامتحان بيديك ٥ نقاط لكل إجابة صح (أحسن نتيجة بس).</p></div>`);
+  },
+  async videos() {
+    stopTrackers();
+    const [{ data: vids }, { data: done }, { data: prog }] = await Promise.all([
+      sb.from("videos").select("*").order("id"), sb.from("completions").select("video_id"), sb.from("video_progress").select("*")]);
+    const doneSet = new Set((done || []).map((d) => d.video_id));
+    const progMap = {};
+    (prog || []).forEach((p) => { progMap[p.video_id] = p; });
+    const pctOf = (v) => {
+      if (doneSet.has(v.id)) return 100;
+      const p = progMap[v.id];
+      return p && v.duration_sec ? Math.min(100, Math.floor((100 * p.watched_sec) / v.duration_sec)) : 0;
+    };
+    shell(`<h2>المحاضرات</h2>` + ((vids || []).map((v) => { const pc = pctOf(v); return `<div class="card"><h3>${esc(v.title)}</h3>
+      <div class="video">${v.video_url ? `<video id="pv${v.id}" controls playsinline preload="metadata" src="${esc(safeUrl(v.video_url))}" style="width:100%;height:100%"></video>` : `<div id="yt${v.id}"></div>`}</div>
+      <div class="bar"><div id="pb${v.id}" style="width:${pc}%"></div></div>
+      ${v.summary_url ? `<p><a href="${esc(safeUrl(v.summary_url))}" target="_blank" rel="noopener">📄 ملخص المحاضرة (PDF)</a></p>` : ""}
+      <p id="pt${v.id}" class="muted">${doneSet.has(v.id) ? "✔ اكتملت واتحسبت نقاطها" : `شاهدت ${pc}% (بتكتمل عند 90% وبتديك ${v.points} نقطة)`}</p>
+      <div id="pf${v.id}"></div></div>`; }).join("") || "<p>مفيش محاضرات لسه.</p>"));
+    (vids || []).forEach((v) => {
+      const pc = pctOf(v), p = progMap[v.id];
+      const tr = createTracker(v, pc, doneSet.has(v.id));
+      const pos = p && p.position_sec < (v.duration_sec || Infinity) - 5 ? p.position_sec : 0;
+      if (v.video_url) trackNative(v, tr, pos); else trackYouTube(v, tr, pos);
+    });
+  },
+  async mistakes() {
+    const { data, error } = await sb.rpc("mistakes_bank");
+    if (error) return shell(`<h2>بنك الأخطاء</h2><p class="bad">تعذر التحميل: ${esc(error.message)}</p>`);
+    const rows = data || [];
+    const groups = {};
+    rows.forEach((r) => { (groups[r.exam_title] = groups[r.exam_title] || []).push(r); });
+    shell(`<h2>بنك الأخطاء</h2><p class="muted">الأسئلة اللي آخر مرة جاوبت عليها غلط. لما تجاوبها صح في محاولة جديدة بتختفي من هنا. (${rows.length} سؤال)</p>` +
+      (rows.length ? Object.entries(groups).map(([t, rs]) => `<h3>${esc(t)} (${rs.length})</h3>` + rs.map((r) => `<div class="card"><p><strong>${esc(r.q)}</strong></p>
+        <p class="bad">إجابتك: ${esc(r.options[r.chosen])}</p><p class="ok">الإجابة الصح: ${esc(r.options[r.correct])}</p>
+        ${r.explanation ? `<p class="muted"><strong>الشرح:</strong> ${esc(r.explanation)}</p>` : ""}
+        ${r.topic ? `<p class="muted"><strong>ركّز على:</strong> ${esc(r.topic)}</p>` : ""}</div>`).join("")).join("") : `<div class="card">مفيش أخطاء متسجلة. حل امتحان وهتظهر هنا الأسئلة اللي غلطت فيها.</div>`));
   },
   async books() {
     const { data } = await sb.from("books").select("*").order("id");
@@ -92,36 +275,62 @@ const views = {
     shell(`<h2>المتصدرين</h2><div class="card">${(data || []).map((r, i) => `<p>${i + 1}. ${esc(r.name)} · مستوى ${level(r.points)} · ${r.points} نقطة</p>`).join("") || "لا يوجد بيانات"}</div>`);
   },
   async exams() {
-    const [{ data: ex }, { data: at }] = await Promise.all([sb.from("exams").select("*").order("id"), sb.from("attempts").select("exam_id,score,total,status,legacy")]);
-    const best = {}, used = {};
+    const [{ data: ex }, { data: at }, { data: cn }] = await Promise.all([sb.from("exams").select("*").order("id"), sb.from("attempts").select("id,exam_id,score,total,status,legacy,created_at,answers").order("id"), sb.rpc("exam_counts")]);
+    const cnt = {};
+    (cn || []).forEach((c) => { cnt[c.exam_id] = c.n; });
+    const best = {}, used = {}, last = {};
     (at || []).forEach((a) => {
       if (a.status !== "in_progress" && (!best[a.exam_id] || a.score > best[a.exam_id].score)) best[a.exam_id] = a;
       if (!a.legacy) used[a.exam_id] = (used[a.exam_id] || 0) + 1;
+      if (a.status !== "in_progress" && a.status !== "abandoned" && a.answers) last[a.exam_id] = a;
     });
     shell(`<h2>الامتحانات</h2>` + ((ex || []).map((e) => {
-      const max = e.max_attempts ?? 2, rest = Math.max(max - (used[e.id] || 0), 0);
+      const max = e.max_attempts ?? 4, rest = Math.max(max - (used[e.id] || 0), 0);
       return `<div class="card"><h3>${esc(e.title)}</h3>
       ${best[e.id] ? `<p class="muted">أحسن نتيجة: ${best[e.id].score}/${best[e.id].total}</p>` : ""}
+      <p class="muted">عدد الأسئلة: ${cnt[e.id] ?? 0}${e.duration_min ? ` · المدة: ${e.duration_min} دقيقة` : cnt[e.id] ? ` · المدة: ${Math.max(5, Math.ceil(cnt[e.id] * 1.2))} دقيقة` : ""}</p>
       <p class="muted">المحاولات المتبقية: ${rest} من ${max}</p>
-      ${rest > 0 ? `<button data-exam="${e.id}">ابدأ</button>` : `<span class="bad">خلصت محاولاتك</span>`}</div>`;
+      ${rest > 0 ? `<button data-exam="${e.id}">ابدأ</button>` : `<span class="bad">خلصت محاولاتك</span>`}
+      ${last[e.id] ? ` <button class="sec" data-review="${last[e.id].id}">مراجعة آخر محاولة</button>` : ""}</div>`;
     }).join("") || "<p>مفيش امتحانات لسه.</p>"));
     document.querySelectorAll("[data-exam]").forEach((b) => b.onclick = () => examIntro(Number(b.dataset.exam)));
+    document.querySelectorAll("[data-review]").forEach((b) => b.onclick = () => showReview(Number(b.dataset.review)));
   },
   async admin() {
     const { data: students } = await sb.from("profiles").select("name,points,role").order("points", { ascending: false });
     const { data: exams } = await sb.from("exams").select("id,title");
+    const [{ data: ov, error: ovErr }, { data: annAll }, { data: vidsAll }] = await Promise.all([
+      sb.rpc("admin_overview"), sb.from("announcements").select("*").order("id", { ascending: false }).limit(10), sb.from("videos").select("id,title,summary_url").order("id")]);
+    const daysAgo = (t) => (t ? Math.floor((Date.now() - new Date(t).getTime()) / 86400000) : null);
     shell(`<h2>لوحة المعلم</h2>
+      <div class="card"><h3>متابعة الطلاب</h3>${ovErr ? `<p class="bad">${esc(ovErr.message)}</p>` : ""}
+        ${(ov || []).map((o) => { const d = daysAgo(o.last_seen); const absent = d === null || d >= 3; return `<details style="margin:6px 0"><summary>${absent ? "🔴" : "🟢"} ${esc(o.name)} · مستوى ${level(o.points)} · ${o.points} نقطة · ${d === null ? "لم يدخل" : d === 0 ? "دخل النهاردة" : `غايب ${d} يوم`}</summary>
+          <p class="muted">امتحانات: ${o.attempts} محاولة · متوسط أحسن الدرجات: ${o.avg_pct}% · محاضرات مكتملة: ${o.videos_done}</p>
+          ${(o.exams || []).map((e) => `<p class="muted">${esc(e.title)}: ${e.best}/${e.total} (${e.tries} محاولة)</p>`).join("") || `<p class="muted">لم يحل امتحانات</p>`}</details>`; }).join("") || "<p>لا يوجد طلاب.</p>"}</div>
+      <div class="card"><h3>إعلان لكل الطلاب</h3><textarea id="annt" placeholder="اكتب الإعلان (مثلا: امتحان الأحياء يوم 3)"></textarea><button id="adda">نشر</button>
+        ${(annAll || []).map((a) => `<p class="muted">${esc(a.body)} <button class="danger" data-dela="${a.id}">حذف</button></p>`).join("")}</div>
+      <div class="card"><h3>ربط ملخص PDF بمحاضرة</h3><select id="sv">${(vidsAll || []).map((x) => `<option value="${x.id}">${esc(x.title)}${x.summary_url ? " ✔" : ""}</option>`).join("")}</select>
+        <input id="su" dir="ltr" placeholder="رابط الملخص (Google Drive، Anyone with the link)"><button id="adds">حفظ</button></div>
       <div class="card"><h3>إضافة محاضرة</h3><input id="vt" placeholder="العنوان"><input id="vy" dir="ltr" placeholder="رابط يوتيوب (Unlisted)"><input id="vp" type="number" value="10"><button id="addv">إضافة</button></div>
       <div class="card"><h3>رفع فيديو من الموبايل</h3><input id="uvt" placeholder="العنوان"><input id="uvf" type="file" accept="video/*"><input id="uvp" type="number" value="10"><button id="upv">رفع</button></div>
       <div class="card"><h3>إضافة كتاب</h3><input id="bt" placeholder="العنوان"><input id="bu" dir="ltr" placeholder="رابط PDF (Google Drive مثلا)"><button id="addb">إضافة</button></div>
-      <div class="card"><h3>إضافة امتحان</h3><input id="et" placeholder="عنوان الامتحان"><input id="ema" type="number" min="1" value="2" placeholder="عدد المحاولات"><input id="edu" type="number" min="1" placeholder="المدة بالدقايق (سيبها فاضية للحساب التلقائي)"><button id="adde">إنشاء</button></div>
+      <div class="card"><h3>إضافة امتحان</h3><input id="et" placeholder="عنوان الامتحان"><input id="ema" type="number" min="1" value="4" placeholder="عدد المحاولات"><input id="edu" type="number" min="1" placeholder="المدة بالدقايق (سيبها فاضية للحساب التلقائي)"><button id="adde">إنشاء</button></div>
       <div class="card"><h3>إضافة سؤال</h3><select id="qe">${(exams || []).map((e) => `<option value="${e.id}">${esc(e.title)}</option>`).join("")}</select>
         <textarea id="qt" placeholder="نص السؤال"></textarea>
         <textarea id="qo" placeholder="الاختيارات، كل اختيار في سطر"></textarea>
-        <input id="qc" type="number" min="1" placeholder="رقم الإجابة الصح (١ = أول اختيار)"><button id="addq">إضافة</button></div>
+        <input id="qc" type="number" min="1" placeholder="رقم الإجابة الصح (١ = أول اختيار)"><textarea id="qx" placeholder="شرح الإجابة (اختياري، بيظهر للطالب بعد التسليم)"></textarea><input id="qtp" placeholder="الموضوع أو المحاضرة اللي يركز عليها (اختياري)"><button id="addq">إضافة</button></div>
       <div class="card"><h3>الطلاب</h3>${(students || []).map((s) => `<p>${esc(s.name)} · ${s.points} نقطة · مستوى ${level(s.points)}</p>`).join("")}</div>`);
     const v = (id) => document.getElementById(id).value.trim();
     const done = (error, m) => { flash(error ? "خطأ: " + error.message : m); go("admin"); };
+    document.getElementById("adda").onclick = async () => {
+      if (!v("annt")) return flash("اكتب نص الإعلان"), go("admin");
+      const { error } = await sb.from("announcements").insert({ body: v("annt") }); done(error, "تم نشر الإعلان");
+    };
+    document.querySelectorAll("[data-dela]").forEach((b) => b.onclick = async () => { const { error } = await sb.from("announcements").delete().eq("id", Number(b.dataset.dela)); done(error, "تم الحذف"); });
+    document.getElementById("adds").onclick = async () => {
+      if (!/^https?:\/\//i.test(v("su"))) return flash("الرابط لازم يبدأ بـ https"), go("admin");
+      const { error } = await sb.from("videos").update({ summary_url: v("su") }).eq("id", Number(v("sv"))); done(error, "تم ربط الملخص");
+    };
     document.getElementById("addv").onclick = async () => {
       const y = toYouTubeId(v("vy")); if (!y) return flash("رابط يوتيوب غير صحيح"), go("admin");
       const { error } = await sb.from("videos").insert({ title: v("vt"), youtube_id: y, points: Number(v("vp")) || 10 }); done(error, "تمت الإضافة");
@@ -140,23 +349,23 @@ const views = {
       if (!/^https?:\/\//i.test(v("bu"))) return flash("الرابط لازم يبدأ بـ https"), go("admin");
       const { error } = await sb.from("books").insert({ title: v("bt"), url: v("bu") }); done(error, "تمت الإضافة");
     };
-    document.getElementById("adde").onclick = async () => { const { error } = await sb.from("exams").insert({ title: v("et"), max_attempts: Math.max(1, Number(v("ema")) || 2), duration_min: Number(v("edu")) > 0 ? Number(v("edu")) : null }); done(error, "تم إنشاء الامتحان"); };
+    document.getElementById("adde").onclick = async () => { const { error } = await sb.from("exams").insert({ title: v("et"), max_attempts: Math.max(1, Number(v("ema")) || 4), duration_min: Number(v("edu")) > 0 ? Number(v("edu")) : null }); done(error, "تم إنشاء الامتحان"); };
     document.getElementById("addq").onclick = async () => {
       const opts = v("qo").split("\n").map((x) => x.trim()).filter(Boolean); const c = Number(v("qc"));
       if (opts.length < 2 || !(c >= 1 && c <= opts.length)) return flash("اكتب اختيارين على الأقل ورقم إجابة صحيح"), go("admin");
-      const { error } = await sb.from("questions").insert({ exam_id: Number(v("qe")), q: v("qt"), options: opts, correct: c - 1 }); done(error, "تمت إضافة السؤال");
+      const { error } = await sb.from("questions").insert({ exam_id: Number(v("qe")), q: v("qt"), options: opts, correct: c - 1, explanation: v("qx") || null, topic: v("qtp") || null }); done(error, "تمت إضافة السؤال");
     };
   },
 };
 
 async function examIntro(id) {
-  const [{ data: e }, { count }] = await Promise.all([
+  const [{ data: e }, { data: cn }] = await Promise.all([
     sb.from("exams").select("*").eq("id", id).single(),
-    sb.from("questions").select("id", { count: "exact", head: true }).eq("exam_id", id)]);
-  const nq = count ?? 0;
+    sb.rpc("exam_counts")]);
+  const nq = (cn || []).find((c) => c.exam_id === id)?.n ?? 0;
   const mins = e?.duration_min ?? Math.max(5, Math.ceil(nq * 1.2));
   shell(`<div class="card"><h2>${esc(e?.title || "الامتحان")}</h2>
-    <p>المدة: <strong>${mins}</strong> دقيقة. لما الوقت يخلص الامتحان بيتسلم لوحده.</p>
+    <p>عدد الأسئلة: <strong>${nq}</strong> · المدة: <strong>${mins}</strong> دقيقة. لما الوقت يخلص الامتحان بيتسلم لوحده.</p>
     <p class="bad"><strong>تنبيه:</strong> لو خرجت من الصفحة أو غيّرت التبويب أو التطبيق، الامتحان هيتسلم فوراً بالإجابات اللي حليتها بس، وهتتحسب عليك محاولة.</p>
     <button id="go">ابدأ الامتحان</button> <button id="back" class="sec">رجوع</button></div>`);
   document.getElementById("go").onclick = () => takeExam(id);
@@ -198,15 +407,48 @@ async function takeExam(id) {
     const answers = qs.map((_, i) => { const c = document.querySelector(`input[name=q${i}]:checked`); return c ? Number(c.value) : -1; });
     const { data, error: e2 } = await sb.rpc("submit_exam", { p_attempt: st.attempt_id, p_answers: answers, p_reason: reason });
     if (e2) { flash("خطأ: " + e2.message); return go("exams"); }
-    const why = reason === "left" ? "خرجت من الامتحان فاتسلم اللي حليته. " : reason === "timeout" ? "الوقت خلص فاتسلم الامتحان. " : "";
-    flash(`${why}نتيجتك ${data.score}/${data.total} (حليت ${data.answered})${data.gained ? ` · +${data.gained} نقطة` : ""} · المحاولات المتبقية ${data.attempts_left}`);
-    go("exams");
+    const why = reason === "left" ? "خرجت من الامتحان فاتسلم اللي حليته." : reason === "timeout" ? "الوقت خلص فاتسلم الامتحان." : "";
+    showReview(st.attempt_id, { ...data, why });
   }
+}
+
+async function showReview(attemptId, info) {
+  const { data: rv, error } = await sb.rpc("get_review", { p_attempt: attemptId });
+  if (error || !rv) { flash("تعذر عرض المراجعة: " + (error?.message || "")); return go("exams"); }
+  const total = rv.length, score = rv.filter((r) => r.chosen === r.correct).length;
+  const pct = total ? Math.round((score / total) * 100) : 0;
+  const answered = rv.filter((r) => r.chosen >= 0).length;
+  const wrong = rv.filter((r) => r.chosen !== r.correct);
+  const topics = [...new Set(wrong.map((r) => r.topic).filter(Boolean))];
+  const item = (r, i) => {
+    const ok = r.chosen === r.correct;
+    const mine = r.chosen >= 0 ? esc(r.options[r.chosen]) : "لم تجب";
+    return `<div class="card"><p><strong>${i + 1}. ${esc(r.q)}</strong></p>
+      <p class="${ok ? "ok" : "bad"}">${ok ? "✔ إجابتك صح: " : "✘ إجابتك: "}${mine}</p>
+      ${ok ? "" : `<p class="ok">الإجابة الصح: ${esc(r.options[r.correct])}</p>`}
+      ${r.explanation ? `<p class="muted"><strong>الشرح:</strong> ${esc(r.explanation)}</p>` : ""}
+      ${!ok && r.topic ? `<p class="muted"><strong>ركّز على:</strong> ${esc(r.topic)}</p>` : ""}</div>`;
+  };
+  state.tab = "exams";
+  shell(`<div class="card"><h2>النتيجة</h2>
+    ${info?.why ? `<p class="bad">${esc(info.why)}</p>` : ""}
+    <p style="font-size:1.4em"><strong>${score} / ${total}</strong> · <strong>${pct}%</strong></p>
+    <div class="bar"><div style="width:${pct}%"></div></div>
+    <p class="muted">حليت ${answered} سؤال من ${total}.${info?.gained ? ` · +${info.gained} نقطة` : ""}${info && info.attempts_left !== undefined ? ` · المحاولات المتبقية ${info.attempts_left}` : ""}</p>
+    ${topics.length ? `<p><strong>المواضيع اللي محتاج تراجعها:</strong></p><ul>${topics.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p class="ok">ممتاز! مفيش أخطاء.</p>`}
+    <button id="bk">رجوع للامتحانات</button></div>
+    <h3>مراجعة الأسئلة</h3>` + (wrong.length ? `<h4>الأسئلة الغلط (${wrong.length})</h4>` + rv.map((r, i) => (r.chosen !== r.correct ? item(r, i) : "")).join("") : "") +
+    `<h4>الأسئلة الصح (${total - wrong.length})</h4>` + rv.map((r, i) => (r.chosen === r.correct ? item(r, i) : "")).join(""));
+  document.getElementById("bk").onclick = () => go("exams");
 }
 
 async function start() {
   await loadProfile();
   if (!state.profile) return authView();
+  if (state.prevSeen === undefined) {
+    const { data: prev } = await sb.rpc("touch_seen");
+    state.prevSeen = prev || null;
+  }
   go(state.tab);
 }
 start();
