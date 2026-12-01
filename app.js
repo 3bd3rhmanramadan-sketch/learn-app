@@ -92,13 +92,20 @@ const views = {
     shell(`<h2>المتصدرين</h2><div class="card">${(data || []).map((r, i) => `<p>${i + 1}. ${esc(r.name)} · مستوى ${level(r.points)} · ${r.points} نقطة</p>`).join("") || "لا يوجد بيانات"}</div>`);
   },
   async exams() {
-    const [{ data: ex }, { data: at }] = await Promise.all([sb.from("exams").select("*").order("id"), sb.from("attempts").select("exam_id,score,total")]);
-    const best = {};
-    (at || []).forEach((a) => { if (!best[a.exam_id] || a.score > best[a.exam_id].score) best[a.exam_id] = a; });
-    shell(`<h2>الامتحانات</h2>` + ((ex || []).map((e) => `<div class="card"><h3>${esc(e.title)}</h3>
+    const [{ data: ex }, { data: at }] = await Promise.all([sb.from("exams").select("*").order("id"), sb.from("attempts").select("exam_id,score,total,status,legacy")]);
+    const best = {}, used = {};
+    (at || []).forEach((a) => {
+      if (a.status !== "in_progress" && (!best[a.exam_id] || a.score > best[a.exam_id].score)) best[a.exam_id] = a;
+      if (!a.legacy) used[a.exam_id] = (used[a.exam_id] || 0) + 1;
+    });
+    shell(`<h2>الامتحانات</h2>` + ((ex || []).map((e) => {
+      const max = e.max_attempts ?? 2, rest = Math.max(max - (used[e.id] || 0), 0);
+      return `<div class="card"><h3>${esc(e.title)}</h3>
       ${best[e.id] ? `<p class="muted">أحسن نتيجة: ${best[e.id].score}/${best[e.id].total}</p>` : ""}
-      <button data-exam="${e.id}">ابدأ</button></div>`).join("") || "<p>مفيش امتحانات لسه.</p>"));
-    document.querySelectorAll("[data-exam]").forEach((b) => b.onclick = () => takeExam(Number(b.dataset.exam)));
+      <p class="muted">المحاولات المتبقية: ${rest} من ${max}</p>
+      ${rest > 0 ? `<button data-exam="${e.id}">ابدأ</button>` : `<span class="bad">خلصت محاولاتك</span>`}</div>`;
+    }).join("") || "<p>مفيش امتحانات لسه.</p>"));
+    document.querySelectorAll("[data-exam]").forEach((b) => b.onclick = () => examIntro(Number(b.dataset.exam)));
   },
   async admin() {
     const { data: students } = await sb.from("profiles").select("name,points,role").order("points", { ascending: false });
@@ -107,7 +114,7 @@ const views = {
       <div class="card"><h3>إضافة محاضرة</h3><input id="vt" placeholder="العنوان"><input id="vy" dir="ltr" placeholder="رابط يوتيوب (Unlisted)"><input id="vp" type="number" value="10"><button id="addv">إضافة</button></div>
       <div class="card"><h3>رفع فيديو من الموبايل</h3><input id="uvt" placeholder="العنوان"><input id="uvf" type="file" accept="video/*"><input id="uvp" type="number" value="10"><button id="upv">رفع</button></div>
       <div class="card"><h3>إضافة كتاب</h3><input id="bt" placeholder="العنوان"><input id="bu" dir="ltr" placeholder="رابط PDF (Google Drive مثلا)"><button id="addb">إضافة</button></div>
-      <div class="card"><h3>إضافة امتحان</h3><input id="et" placeholder="عنوان الامتحان"><button id="adde">إنشاء</button></div>
+      <div class="card"><h3>إضافة امتحان</h3><input id="et" placeholder="عنوان الامتحان"><input id="ema" type="number" min="1" value="2" placeholder="عدد المحاولات"><input id="edu" type="number" min="1" placeholder="المدة بالدقايق (سيبها فاضية للحساب التلقائي)"><button id="adde">إنشاء</button></div>
       <div class="card"><h3>إضافة سؤال</h3><select id="qe">${(exams || []).map((e) => `<option value="${e.id}">${esc(e.title)}</option>`).join("")}</select>
         <textarea id="qt" placeholder="نص السؤال"></textarea>
         <textarea id="qo" placeholder="الاختيارات، كل اختيار في سطر"></textarea>
@@ -133,7 +140,7 @@ const views = {
       if (!/^https?:\/\//i.test(v("bu"))) return flash("الرابط لازم يبدأ بـ https"), go("admin");
       const { error } = await sb.from("books").insert({ title: v("bt"), url: v("bu") }); done(error, "تمت الإضافة");
     };
-    document.getElementById("adde").onclick = async () => { const { error } = await sb.from("exams").insert({ title: v("et") }); done(error, "تم إنشاء الامتحان"); };
+    document.getElementById("adde").onclick = async () => { const { error } = await sb.from("exams").insert({ title: v("et"), max_attempts: Math.max(1, Number(v("ema")) || 2), duration_min: Number(v("edu")) > 0 ? Number(v("edu")) : null }); done(error, "تم إنشاء الامتحان"); };
     document.getElementById("addq").onclick = async () => {
       const opts = v("qo").split("\n").map((x) => x.trim()).filter(Boolean); const c = Number(v("qc"));
       if (opts.length < 2 || !(c >= 1 && c <= opts.length)) return flash("اكتب اختيارين على الأقل ورقم إجابة صحيح"), go("admin");
@@ -142,18 +149,59 @@ const views = {
   },
 };
 
+async function examIntro(id) {
+  const [{ data: e }, { count }] = await Promise.all([
+    sb.from("exams").select("*").eq("id", id).single(),
+    sb.from("questions").select("id", { count: "exact", head: true }).eq("exam_id", id)]);
+  const nq = count ?? 0;
+  const mins = e?.duration_min ?? Math.max(5, Math.ceil(nq * 1.2));
+  shell(`<div class="card"><h2>${esc(e?.title || "الامتحان")}</h2>
+    <p>المدة: <strong>${mins}</strong> دقيقة. لما الوقت يخلص الامتحان بيتسلم لوحده.</p>
+    <p class="bad"><strong>تنبيه:</strong> لو خرجت من الصفحة أو غيّرت التبويب أو التطبيق، الامتحان هيتسلم فوراً بالإجابات اللي حليتها بس، وهتتحسب عليك محاولة.</p>
+    <button id="go">ابدأ الامتحان</button> <button id="back" class="sec">رجوع</button></div>`);
+  document.getElementById("go").onclick = () => takeExam(id);
+  document.getElementById("back").onclick = () => go("exams");
+}
+
 async function takeExam(id) {
-  const { data: qs, error } = await sb.rpc("get_questions", { p_exam: id });
-  if (error || !qs?.length) { flash("الامتحان فاضي أو حصل خطأ"); return go("exams"); }
-  shell(`<h2>الامتحان</h2>` + qs.map((q, i) => `<div class="card" data-q="${q.id}"><p><strong>${i + 1}. ${esc(q.q)}</strong></p>
-    ${q.options.map((o, j) => `<label class="opt"><input type="radio" name="q${i}" value="${j}">${esc(o)}</label>`).join("")}</div>`).join("") + `<button id="sub">تسليم</button>`);
-  document.getElementById("sub").onclick = async () => {
+  const { data: st, error } = await sb.rpc("start_exam", { p_exam: id });
+  if (error) {
+    const m = error.message || "";
+    flash(m.includes("no_attempts_left") ? "خلصت محاولاتك في الامتحان ده" : m.includes("empty_exam") ? "الامتحان لسه مفيهوش أسئلة" : "حصل خطأ: " + m);
+    return go("exams");
+  }
+  const { data: qs, error: e1 } = await sb.rpc("get_exam_questions", { p_attempt: st.attempt_id });
+  if (e1 || !qs?.length) { flash("حصل خطأ في تحميل الأسئلة"); return go("exams"); }
+  render(`<main><h2>الامتحان</h2>` + qs.map((q, i) => `<div class="card" data-q="${q.id}"><p><strong>${i + 1}. ${esc(q.q)}</strong></p>
+    ${q.options.map((o, j) => `<label class="opt"><input type="radio" name="q${i}" value="${j}">${esc(o)}</label>`).join("")}</div>`).join("") + `<button id="sub">تسليم</button></main>`);
+  const endAt = Date.now() + st.seconds * 1000;
+  let finished = false;
+  const bar = document.createElement("div");
+  bar.style.cssText = "position:fixed;top:8px;left:8px;background:#c2410c;color:#fff;padding:6px 12px;border-radius:8px;font-weight:bold;z-index:9";
+  document.body.appendChild(bar);
+  const fmt = (left) => String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0");
+  const tick = setInterval(() => {
+    const left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+    bar.textContent = "⏱ " + fmt(left);
+    if (left <= 0) finish("timeout");
+  }, 500);
+  const onHide = () => { if (document.hidden) finish("left"); };
+  const onPageHide = () => finish("left");
+  document.addEventListener("visibilitychange", onHide);
+  window.addEventListener("pagehide", onPageHide);
+  document.getElementById("sub").onclick = () => finish("submit");
+  async function finish(reason) {
+    if (finished) return; finished = true;
+    clearInterval(tick); bar.remove();
+    document.removeEventListener("visibilitychange", onHide);
+    window.removeEventListener("pagehide", onPageHide);
     const answers = qs.map((_, i) => { const c = document.querySelector(`input[name=q${i}]:checked`); return c ? Number(c.value) : -1; });
-    const { data, error: e2 } = await sb.rpc("submit_exam", { p_exam: id, p_answers: answers });
+    const { data, error: e2 } = await sb.rpc("submit_exam", { p_attempt: st.attempt_id, p_answers: answers, p_reason: reason });
     if (e2) { flash("خطأ: " + e2.message); return go("exams"); }
-    flash(`نتيجتك ${data.score}/${data.total}${data.gained ? ` · +${data.gained} نقطة` : ""}`);
+    const why = reason === "left" ? "خرجت من الامتحان فاتسلم اللي حليته. " : reason === "timeout" ? "الوقت خلص فاتسلم الامتحان. " : "";
+    flash(`${why}نتيجتك ${data.score}/${data.total} (حليت ${data.answered})${data.gained ? ` · +${data.gained} نقطة` : ""} · المحاولات المتبقية ${data.attempts_left}`);
     go("exams");
-  };
+  }
 }
 
 async function start() {
