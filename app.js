@@ -58,7 +58,7 @@ const CAP_ART = `<svg class="login-art" viewBox="0 0 64 64" fill="none" stroke="
 
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $app = document.getElementById("app");
-const state = { profile: null, tab: "home", msg: "" };
+const state = { profile: null, tab: "home", msg: "", course: null, courseTitle: "" };
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const level = (p) => Math.floor(p / 100) + 1;
@@ -84,14 +84,16 @@ function msgHtml() { const m = state.msg; state.msg = ""; return m ? `<div class
 
 function shell(inner) {
   const p = state.profile;
-  const tabs = [["home", "الرئيسية"], ["videos", "المحاضرات"], ["exams", "الامتحانات"], ["mistakes", "بنك الأخطاء"], ["books", "الكتب"], ["board", "المتصدرين"]];
+  const tabs = [["home", "الرئيسية"], ["courses", "الكورسات"], ["profile", "ملفي"], ["mistakes", "بنك الأخطاء"], ["board", "المتصدرين"]];
   if (isAdmin()) tabs.push(["admin", "إدارة"]);
   render(`<header><strong>منصة التعلم</strong>
-    <nav>${tabs.map(([k, l]) => `<button data-tab="${k}" class="${state.tab === k ? "on" : ""}">${l}</button>`).join("")}
+    <nav>${tabs.map(([k, l]) => `<button data-tab="${k}" class="${state.tab === k || (k === "courses" && ["videos", "exams", "books"].includes(state.tab)) ? "on" : ""}">${l}</button>`).join("")}
     <button id="out" class="sec">خروج</button> <button id="theme" class="sec" data-themebtn title="الوضع الليلي / النهاري">${themeIcon()}</button></nav></header>
     <main>${msgHtml()}${inner}</main>`);
   document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => go(b.dataset.tab));
   bindTheme(document.getElementById("theme"));
+  document.querySelectorAll("[data-sub]").forEach((b) => b.onclick = () => go(b.dataset.sub));
+  document.querySelectorAll("[data-courses]").forEach((b) => b.onclick = () => go("courses"));
   document.getElementById("out").onclick = async () => { await sb.auth.signOut(); state.profile = null; state.prevSeen = undefined; start(); };
 }
 
@@ -216,6 +218,15 @@ async function trackYouTube(v, tr, startPos) {
   trackerStops.push(() => { clearInterval(timer); tr.flush(); document.removeEventListener("visibilitychange", onHide); try { player.destroy(); } catch (e) {} });
 }
 
+// ===== الكورسات =====
+const byCourse = (q) => (state.course === "none" ? q.is("course_id", null) : state.course ? q.eq("course_id", state.course) : q);
+function courseBar(active) {
+  if (!state.course) return "";
+  const subs = [["videos", "المحاضرات"], ["books", "الملفات"], ["exams", "الامتحانات"]];
+  return `<div class="card"><button class="sec" data-courses>← كل الكورسات</button> <strong style="font-size:1.15em">${esc(state.courseTitle)}</strong>
+    <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">${subs.map(([k, l]) => `<button data-sub="${k}" class="${active === k ? "" : "sec"}">${l}</button>`).join("")}</div></div>`;
+}
+
 const views = {
   async home() {
     const p = state.profile;
@@ -227,12 +238,74 @@ const views = {
       <div class="card"><div class="hero-strip"></div><h2>أهلاً ${esc(p.name)}</h2>
       <p>المستوى <strong>${level(p.points)}</strong> · النقاط <strong>${p.points}</strong></p>
       <div class="bar"><div style="width:${into}%"></div></div>
-      <p class="muted">باقي ${100 - into} نقطة للمستوى الجاي. المحاضرة بتديك نقاطها مرة واحدة، والامتحان بيديك ٥ نقاط لكل إجابة صح (أحسن نتيجة بس).</p></div>`);
+      <p><button class="sec" data-tab="profile">ملفي وتقييمي</button></p><p class="muted">باقي ${100 - into} نقطة للمستوى الجاي. المحاضرة بتديك نقاطها مرة واحدة، والامتحان بيديك ٥ نقاط لكل إجابة صح (أحسن نتيجة بس).</p></div>`);
+  },
+  async profile() {
+    const p = state.profile;
+    const [{ data: cs }, { data: vs }, { data: es }, { data: done }, { data: at }, { data: rk }] = await Promise.all([
+      sb.from("courses").select("*").order("sort").order("id"), sb.from("videos").select("id,course_id"), sb.from("exams").select("id,title,course_id").order("id"),
+      sb.from("completions").select("video_id"), sb.from("attempts").select("exam_id,score,total,status"), sb.rpc("leaderboard")]);
+    const doneSet = new Set((done || []).map((d) => d.video_id));
+    const best = {};
+    (at || []).forEach((a) => { if (a.status !== "in_progress" && a.total > 0) { const r = a.score / a.total; if (best[a.exam_id] === undefined || r > best[a.exam_id]) best[a.exam_id] = r; } });
+    const list = (cs || []).map((c) => ({ id: c.id, title: c.title }));
+    if ((vs || []).concat(es || []).some((x) => x.course_id === null)) list.push({ id: null, title: "غير مصنف" });
+    const rows = list.map((c) => {
+      const v = (vs || []).filter((x) => x.course_id === c.id), e = (es || []).filter((x) => x.course_id === c.id);
+      const lec = v.length ? v.filter((x) => doneSet.has(x.id)).length / v.length : null;
+      const ex = e.length ? e.reduce((t, x) => t + (best[x.id] || 0), 0) / e.length : null;
+      let pct = null;
+      if (lec !== null && ex !== null) pct = 0.6 * ex + 0.4 * lec; else if (ex !== null) pct = ex; else if (lec !== null) pct = lec;
+      return { c, v, e, lec, ex, pct };
+    }).filter((r) => r.pct !== null);
+    const overall = rows.length ? Math.round((100 * rows.reduce((t, r) => t + r.pct, 0)) / rows.length) : 0;
+    const label = overall >= 90 ? "ممتاز 🏆" : overall >= 75 ? "جيد جداً 👏" : overall >= 60 ? "جيد 👍" : overall >= 40 ? "محتاج شغل أكتر 💪" : "لسه في البداية 🚀";
+    const pc = (x) => (x === null ? "-" : Math.round(100 * x) + "%");
+    const rank = (rk || []).findIndex((r) => r.name === p.name) + 1;
+    const into = p.points % 100;
+    shell(`<h2>ملفي</h2>
+      <div class="card"><h3>${esc(p.name)}</h3>
+        <p>المستوى <strong>${level(p.points)}</strong> · النقاط <strong>${p.points}</strong>${rank ? ` · ترتيبك <strong>${rank}</strong> من ${(rk || []).length}` : ""}</p>
+        <div class="bar"><div style="width:${into}%"></div></div><p class="muted">باقي ${100 - into} نقطة للمستوى الجاي</p></div>
+      <div class="card"><h3>التقييم العام: ${overall}%</h3><p>${label}</p><div class="bar"><div style="width:${overall}%"></div></div>
+        <details style="margin-top:8px"><summary>إزاي التقييم بيتحسب؟</summary>
+        <p class="muted">لكل كورس: ٦٠٪ من متوسط أحسن نتيجة في كل امتحان (الامتحان اللي ما حليتوش بيتحسب صفر) + ٤٠٪ من نسبة المحاضرات اللي خلصتها. لو الكورس فيه امتحانات بس أو محاضرات بس، بيتحسب على اللي موجود. التقييم العام = متوسط نسب الكورسات. بتحسّن تقييمك لما تخلص محاضرات وتعيد الامتحانات وتجيب نتيجة أحسن (بتتحسب أحسن محاولة بس).</p></details></div>
+      ${rows.map((r) => `<div class="card"><h3>📚 ${esc(r.c.title)}: ${Math.round(100 * r.pct)}%</h3>
+        <div class="bar"><div style="width:${Math.round(100 * r.pct)}%"></div></div>
+        <p class="muted">المحاضرات: ${r.v.filter((x) => doneSet.has(x.id)).length} من ${r.v.length} (${pc(r.lec)}) · متوسط الامتحانات: ${pc(r.ex)}</p>
+        ${r.e.map((x) => `<p>${esc(x.title)}: ${best[x.id] === undefined ? "لسه ما اتحلش" : `أحسن نتيجة <strong>${Math.round(100 * best[x.id])}%</strong>`}</p>`).join("")}</div>`).join("") || "<p>ابدأ محاضرة أو امتحان وهيظهر تقييمك هنا.</p>"}`);
+  },
+  async courses() {
+    stopTrackers();
+    state.course = null; state.courseTitle = "";
+    const [{ data: cs }, { data: vs }, { data: bs }, { data: es }, { data: done }] = await Promise.all([
+      sb.from("courses").select("*").order("sort").order("id"), sb.from("videos").select("id,course_id"), sb.from("books").select("id,course_id"),
+      sb.from("exams").select("id,course_id"), sb.from("completions").select("video_id")]);
+    const doneSet = new Set((done || []).map((d) => d.video_id));
+    const cnt = (arr, id) => (arr || []).filter((x) => (id === null ? x.course_id === null : x.course_id === id));
+    const list = [...(cs || []).map((c) => ({ id: c.id, title: c.title, description: c.description }))];
+    if (cnt(vs, null).length + cnt(bs, null).length + cnt(es, null).length > 0) list.push({ id: "none", title: "غير مصنف", description: "" });
+    const card = (c) => {
+      const cid = c.id === "none" ? null : c.id;
+      const v = cnt(vs, cid), b = cnt(bs, cid), e = cnt(es, cid);
+      const dn = v.filter((x) => doneSet.has(x.id)).length;
+      const pct = v.length ? Math.round((100 * dn) / v.length) : 0;
+      return `<div class="card"><h3>📚 ${esc(c.title)}</h3>${c.description ? `<p class="muted">${esc(c.description)}</p>` : ""}
+        <p class="muted">${v.length} محاضرة · ${b.length} ملف · ${e.length} امتحان</p>
+        <div class="bar"><div style="width:${pct}%"></div></div><p class="muted">اكتملت ${dn} من ${v.length} محاضرة</p>
+        <button data-course="${c.id}" data-ctitle="${esc(c.title)}">فتح الكورس</button></div>`;
+    };
+    shell(`<h2>الكورسات</h2>` + (list.map(card).join("") || "<p>مفيش كورسات لسه.</p>"));
+    document.querySelectorAll("[data-course]").forEach((b) => b.onclick = () => {
+      state.course = b.dataset.course === "none" ? "none" : Number(b.dataset.course);
+      state.courseTitle = b.dataset.ctitle;
+      go("videos");
+    });
   },
   async videos() {
     stopTrackers();
     const [{ data: vids }, { data: done }, { data: prog }] = await Promise.all([
-      sb.from("videos").select("*").order("id"), sb.from("completions").select("video_id"), sb.from("video_progress").select("*")]);
+      byCourse(sb.from("videos").select("*")).order("id"), sb.from("completions").select("video_id"), sb.from("video_progress").select("*")]);
     const doneSet = new Set((done || []).map((d) => d.video_id));
     const progMap = {};
     (prog || []).forEach((p) => { progMap[p.video_id] = p; });
@@ -241,7 +314,7 @@ const views = {
       const p = progMap[v.id];
       return p && v.duration_sec ? Math.min(100, Math.floor((100 * p.watched_sec) / v.duration_sec)) : 0;
     };
-    shell(`<h2>المحاضرات</h2>` + ((vids || []).map((v) => { const pc = pctOf(v); return `<div class="card"><h3>${esc(v.title)}</h3>
+    shell(courseBar("videos") + `<h2>المحاضرات</h2>` + ((vids || []).map((v) => { const pc = pctOf(v); return `<div class="card"><h3>${esc(v.title)}</h3>
       <div class="video">${v.video_url ? `<video id="pv${v.id}" controls playsinline preload="metadata" src="${esc(safeUrl(v.video_url))}" style="width:100%;height:100%"></video>` : `<div id="yt${v.id}"></div>`}</div>
       <div class="bar"><div id="pb${v.id}" style="width:${pc}%"></div></div>
       ${v.summary_url ? `<p><a href="${esc(safeUrl(v.summary_url))}" target="_blank" rel="noopener">📄 ملخص المحاضرة (PDF)</a></p>` : ""}
@@ -267,15 +340,15 @@ const views = {
         ${r.topic ? `<p class="muted"><strong>ركّز على:</strong> ${esc(r.topic)}</p>` : ""}</div>`).join("")).join("") : `<div class="card">مفيش أخطاء متسجلة. حل امتحان وهتظهر هنا الأسئلة اللي غلطت فيها.</div>`));
   },
   async books() {
-    const { data } = await sb.from("books").select("*").order("id");
-    shell(`<h2>الكتب</h2>` + ((data || []).map((b) => `<div class="card"><a href="${esc(safeUrl(b.url))}" target="_blank" rel="noopener">${esc(b.title)}</a></div>`).join("") || "<p>مفيش كتب لسه.</p>"));
+    const { data } = await byCourse(sb.from("books").select("*")).order("id");
+    shell(courseBar("books") + `<h2>الملفات (مذكرات وكتب)</h2>` + ((data || []).map((b) => `<div class="card"><a href="${esc(safeUrl(b.url))}" target="_blank" rel="noopener">${esc(b.title)}</a></div>`).join("") || "<p>مفيش كتب لسه.</p>"));
   },
   async board() {
     const { data } = await sb.rpc("leaderboard");
     shell(`<h2>المتصدرين</h2><div class="card">${(data || []).map((r, i) => `<p>${i + 1}. ${esc(r.name)} · مستوى ${level(r.points)} · ${r.points} نقطة</p>`).join("") || "لا يوجد بيانات"}</div>`);
   },
   async exams() {
-    const [{ data: ex }, { data: at }, { data: cn }] = await Promise.all([sb.from("exams").select("*").order("id"), sb.from("attempts").select("id,exam_id,score,total,status,legacy,created_at,answers").order("id"), sb.rpc("exam_counts")]);
+    const [{ data: ex }, { data: at }, { data: cn }] = await Promise.all([byCourse(sb.from("exams").select("*")).order("id"), sb.from("attempts").select("id,exam_id,score,total,status,legacy,created_at,answers").order("id"), sb.rpc("exam_counts")]);
     const cnt = {};
     (cn || []).forEach((c) => { cnt[c.exam_id] = c.n; });
     const best = {}, used = {}, last = {};
@@ -284,7 +357,7 @@ const views = {
       if (!a.legacy) used[a.exam_id] = (used[a.exam_id] || 0) + 1;
       if (a.status !== "in_progress" && a.status !== "abandoned" && a.answers) last[a.exam_id] = a;
     });
-    shell(`<h2>الامتحانات</h2>` + ((ex || []).map((e) => {
+    shell(courseBar("exams") + `<h2>الامتحانات</h2>` + ((ex || []).map((e) => {
       const max = e.max_attempts ?? 4, rest = Math.max(max - (used[e.id] || 0), 0);
       return `<div class="card"><h3>${esc(e.title)}</h3>
       ${best[e.id] ? `<p class="muted">أحسن نتيجة: ${best[e.id].score}/${best[e.id].total}</p>` : ""}
@@ -299,10 +372,27 @@ const views = {
   async admin() {
     const { data: students } = await sb.from("profiles").select("name,points,role").order("points", { ascending: false });
     const { data: exams } = await sb.from("exams").select("id,title");
+    const [{ data: cList }, { data: allV }, { data: allB }, { data: allE }] = await Promise.all([
+      sb.from("courses").select("*").order("sort").order("id"), sb.from("videos").select("id,title,course_id,video_url").order("id"),
+      sb.from("books").select("id,title,course_id").order("id"), sb.from("exams").select("id,title,course_id").order("id")]);
+    const defCourse = typeof state.course === "number" ? state.course : null;
+    const copts = (sel) => `<option value="">بدون كورس</option>` + (cList || []).map((c) => `<option value="${c.id}"${c.id === sel ? " selected" : ""}>${esc(c.title)}</option>`).join("");
+    const crow = (kind, it, del) => `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0"><span style="flex:1 1 100%">${esc(it.title)}</span>
+      <select id="mv-${kind}-${it.id}" style="width:auto;flex:1;margin:0">${copts(it.course_id)}</select>
+      <button class="sec" data-move="${kind}:${it.id}">نقل</button>${del ? `<button class="danger" data-del="${kind}:${it.id}">حذف</button>` : ""}</div>`;
     const [{ data: ov, error: ovErr }, { data: annAll }, { data: vidsAll }] = await Promise.all([
       sb.rpc("admin_overview"), sb.from("announcements").select("*").order("id", { ascending: false }).limit(10), sb.from("videos").select("id,title,summary_url").order("id")]);
     const daysAgo = (t) => (t ? Math.floor((Date.now() - new Date(t).getTime()) / 86400000) : null);
     shell(`<h2>لوحة المعلم</h2>
+      <div class="card"><h3>إدارة الكورسات</h3>
+        <input id="cnew" placeholder="اسم كورس جديد (مثلا: Physics)"><button id="addc">إنشاء كورس</button>
+        ${(cList || []).map((c) => `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0"><input id="cn-${c.id}" value="${esc(c.title)}" style="flex:1;margin:0">
+          <button class="sec" data-csave="${c.id}">حفظ الاسم</button><button class="danger" data-cdel="${c.id}">حذف</button></div>`).join("")}
+        <p class="muted">حذف الكورس مش بيحذف محتواه، بيتحول لـ "غير مصنف" وتقدر تنقله.</p></div>
+      <div class="card"><h3>إدارة المحتوى (نقل وحذف)</h3>
+        <p><strong>المحاضرات</strong></p>${(allV || []).map((x) => crow("videos", x, true)).join("") || "<p class=muted>لا يوجد</p>"}
+        <p><strong>الملفات</strong></p>${(allB || []).map((x) => crow("books", x, true)).join("") || "<p class=muted>لا يوجد</p>"}
+        <p><strong>الامتحانات</strong></p>${(allE || []).map((x) => crow("exams", x, true)).join("") || "<p class=muted>لا يوجد</p>"}</div>
       <div class="card"><h3>متابعة الطلاب</h3>${ovErr ? `<p class="bad">${esc(ovErr.message)}</p>` : ""}
         ${(ov || []).map((o) => { const d = daysAgo(o.last_seen); const absent = d === null || d >= 3; return `<details style="margin:6px 0"><summary>${absent ? "🔴" : "🟢"} ${esc(o.name)} · مستوى ${level(o.points)} · ${o.points} نقطة · ${d === null ? "لم يدخل" : d === 0 ? "دخل النهاردة" : `غايب ${d} يوم`}</summary>
           <p class="muted">امتحانات: ${o.attempts} محاولة · متوسط أحسن الدرجات: ${o.avg_pct}% · محاضرات مكتملة: ${o.videos_done}</p>
@@ -311,10 +401,10 @@ const views = {
         ${(annAll || []).map((a) => `<p class="muted">${esc(a.body)} <button class="danger" data-dela="${a.id}">حذف</button></p>`).join("")}</div>
       <div class="card"><h3>ربط ملخص PDF بمحاضرة</h3><select id="sv">${(vidsAll || []).map((x) => `<option value="${x.id}">${esc(x.title)}${x.summary_url ? " ✔" : ""}</option>`).join("")}</select>
         <input id="su" dir="ltr" placeholder="رابط الملخص (Google Drive، Anyone with the link)"><button id="adds">حفظ</button></div>
-      <div class="card"><h3>إضافة محاضرة</h3><input id="vt" placeholder="العنوان"><input id="vy" dir="ltr" placeholder="رابط يوتيوب (Unlisted)"><input id="vp" type="number" value="10"><button id="addv">إضافة</button></div>
-      <div class="card"><h3>رفع فيديو من الموبايل</h3><input id="uvt" placeholder="العنوان"><input id="uvf" type="file" accept="video/*"><input id="uvp" type="number" value="10"><button id="upv">رفع</button></div>
-      <div class="card"><h3>إضافة كتاب</h3><input id="bt" placeholder="العنوان"><input id="bu" dir="ltr" placeholder="رابط PDF (Google Drive مثلا)"><button id="addb">إضافة</button></div>
-      <div class="card"><h3>إضافة امتحان</h3><input id="et" placeholder="عنوان الامتحان"><input id="ema" type="number" min="1" value="4" placeholder="عدد المحاولات"><input id="edu" type="number" min="1" placeholder="المدة بالدقايق (سيبها فاضية للحساب التلقائي)"><button id="adde">إنشاء</button></div>
+      <div class="card"><h3>إضافة محاضرة</h3><input id="vt" placeholder="العنوان"><input id="vy" dir="ltr" placeholder="رابط يوتيوب (Unlisted)"><input id="vp" type="number" value="10"><select id="vcid">${copts(defCourse)}</select><button id="addv">إضافة</button></div>
+      <div class="card"><h3>رفع فيديو من الموبايل</h3><input id="uvt" placeholder="العنوان"><input id="uvf" type="file" accept="video/*"><input id="uvp" type="number" value="10"><select id="uvcid">${copts(defCourse)}</select><button id="upv">رفع</button></div>
+      <div class="card"><h3>إضافة ملف (مذكرة أو كتاب)</h3><input id="bt" placeholder="العنوان"><input id="bu" dir="ltr" placeholder="رابط PDF (Google Drive مثلا)"><select id="bcid">${copts(defCourse)}</select><button id="addb">إضافة</button></div>
+      <div class="card"><h3>إضافة امتحان</h3><input id="et" placeholder="عنوان الامتحان"><input id="ema" type="number" min="1" value="4" placeholder="عدد المحاولات"><input id="edu" type="number" min="1" placeholder="المدة بالدقايق (سيبها فاضية للحساب التلقائي)"><select id="ecid">${copts(defCourse)}</select><button id="adde">إنشاء</button></div>
       <div class="card"><h3>إضافة سؤال</h3><select id="qe">${(exams || []).map((e) => `<option value="${e.id}">${esc(e.title)}</option>`).join("")}</select>
         <textarea id="qt" placeholder="نص السؤال"></textarea>
         <textarea id="qo" placeholder="الاختيارات، كل اختيار في سطر"></textarea>
@@ -322,6 +412,46 @@ const views = {
       <div class="card"><h3>الطلاب</h3>${(students || []).map((s) => `<p>${esc(s.name)} · ${s.points} نقطة · مستوى ${level(s.points)}</p>`).join("")}</div>`);
     const v = (id) => document.getElementById(id).value.trim();
     const done = (error, m) => { flash(error ? "خطأ: " + error.message : m); go("admin"); };
+    document.getElementById("addc").onclick = async () => {
+      if (!v("cnew")) return flash("اكتب اسم الكورس"), go("admin");
+      const { error } = await sb.from("courses").insert({ title: v("cnew"), sort: (cList || []).length + 1 }); done(error, "تم إنشاء الكورس");
+    };
+    document.querySelectorAll("[data-csave]").forEach((b) => b.onclick = async () => {
+      const id = Number(b.dataset.csave), t = document.getElementById("cn-" + id).value.trim();
+      if (!t) return flash("الاسم فاضي"), go("admin");
+      const { error } = await sb.from("courses").update({ title: t }).eq("id", id); done(error, "تم حفظ الاسم");
+    });
+    document.querySelectorAll("[data-cdel]").forEach((b) => b.onclick = async () => {
+      if (!confirm("حذف الكورس؟ المحتوى هيفضل ويتحول لغير مصنف.")) return;
+      const { error } = await sb.from("courses").delete().eq("id", Number(b.dataset.cdel)); done(error, "تم حذف الكورس");
+    });
+    const KINDS = ["videos", "books", "exams"];
+    document.querySelectorAll("[data-move]").forEach((b) => b.onclick = async () => {
+      const [kind, id] = b.dataset.move.split(":");
+      if (!KINDS.includes(kind)) return;
+      const val = document.getElementById(`mv-${kind}-${id}`).value;
+      const { error } = await sb.from(kind).update({ course_id: val ? Number(val) : null }).eq("id", Number(id)); done(error, "تم النقل");
+    });
+    document.querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => {
+      const [kind, id] = b.dataset.del.split(":");
+      if (!["videos", "books", "exams"].includes(kind)) return;
+      if (kind === "exams") {
+        const ex = (allE || []).find((x) => String(x.id) === id);
+        if (!confirm(`حذف الامتحان "${ex ? ex.title : ""}"؟ هيتمسح معاه كل أسئلته وكل محاولات الطلاب ونتايجهم، ومش هينفع ترجعه. (النقاط اللي الطلاب خدوها قبل كده هتفضل). متأكد؟`)) return;
+        const { error } = await sb.rpc("admin_delete_exam", { p_exam: Number(id) }); return done(error, "تم حذف الامتحان");
+      }
+      if (!confirm("متأكد إنك عايز تحذف؟ الحذف نهائي (نقاط الطلاب اللي خدوها قبل كده هتفضل).")) return;
+      let note = "";
+      if (kind === "videos") {
+        const item = (allV || []).find((x) => String(x.id) === id);
+        if (item && item.video_url && item.video_url.includes("/videos/")) {
+          const path = decodeURIComponent(item.video_url.split("/videos/").pop().split("?")[0]);
+          const rm = await sb.storage.from("videos").remove([path]);
+          if (rm.error) note = " (الفيديو اتحذف من المنصة لكن ملفه فضل في التخزين)";
+        }
+      }
+      const { error } = await sb.from(kind).delete().eq("id", Number(id)); done(error, "تم الحذف" + note);
+    });
     document.getElementById("adda").onclick = async () => {
       if (!v("annt")) return flash("اكتب نص الإعلان"), go("admin");
       const { error } = await sb.from("announcements").insert({ body: v("annt") }); done(error, "تم نشر الإعلان");
@@ -333,7 +463,7 @@ const views = {
     };
     document.getElementById("addv").onclick = async () => {
       const y = toYouTubeId(v("vy")); if (!y) return flash("رابط يوتيوب غير صحيح"), go("admin");
-      const { error } = await sb.from("videos").insert({ title: v("vt"), youtube_id: y, points: Number(v("vp")) || 10 }); done(error, "تمت الإضافة");
+      const { error } = await sb.from("videos").insert({ title: v("vt"), youtube_id: y, points: Number(v("vp")) || 10, course_id: Number(v("vcid")) || null }); done(error, "تمت الإضافة");
     };
     document.getElementById("upv").onclick = async () => {
       const f = document.getElementById("uvf").files[0];
@@ -343,13 +473,13 @@ const views = {
       const up = await sb.storage.from("videos").upload(path, f, { contentType: f.type || "video/mp4" });
       if (up.error) return done(up.error);
       const url = sb.storage.from("videos").getPublicUrl(path).data.publicUrl;
-      const { error } = await sb.from("videos").insert({ title: v("uvt"), youtube_id: "", video_url: url, points: Number(v("uvp")) || 10 }); done(error, "تم رفع الفيديو");
+      const { error } = await sb.from("videos").insert({ title: v("uvt"), youtube_id: "", video_url: url, points: Number(v("uvp")) || 10, course_id: Number(v("uvcid")) || null }); done(error, "تم رفع الفيديو");
     };
     document.getElementById("addb").onclick = async () => {
       if (!/^https?:\/\//i.test(v("bu"))) return flash("الرابط لازم يبدأ بـ https"), go("admin");
-      const { error } = await sb.from("books").insert({ title: v("bt"), url: v("bu") }); done(error, "تمت الإضافة");
+      const { error } = await sb.from("books").insert({ title: v("bt"), url: v("bu"), course_id: Number(v("bcid")) || null }); done(error, "تمت الإضافة");
     };
-    document.getElementById("adde").onclick = async () => { const { error } = await sb.from("exams").insert({ title: v("et"), max_attempts: Math.max(1, Number(v("ema")) || 4), duration_min: Number(v("edu")) > 0 ? Number(v("edu")) : null }); done(error, "تم إنشاء الامتحان"); };
+    document.getElementById("adde").onclick = async () => { const { error } = await sb.from("exams").insert({ title: v("et"), max_attempts: Math.max(1, Number(v("ema")) || 4), duration_min: Number(v("edu")) > 0 ? Number(v("edu")) : null, course_id: Number(v("ecid")) || null }); done(error, "تم إنشاء الامتحان"); };
     document.getElementById("addq").onclick = async () => {
       const opts = v("qo").split("\n").map((x) => x.trim()).filter(Boolean); const c = Number(v("qc"));
       if (opts.length < 2 || !(c >= 1 && c <= opts.length)) return flash("اكتب اختيارين على الأقل ورقم إجابة صحيح"), go("admin");
