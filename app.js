@@ -31,7 +31,7 @@ function shell(inner) {
   const p = state.profile;
   const tabs = [["home", "الرئيسية"], ["videos", "المحاضرات"], ["exams", "الامتحانات"], ["books", "الكتب"], ["board", "المتصدرين"]];
   if (isAdmin()) tabs.push(["admin", "إدارة"]);
-  render(`<header><strong>SAT Academy</strong>
+  render(`<header><strong>منصة التعلم</strong>
     <nav>${tabs.map(([k, l]) => `<button data-tab="${k}" class="${state.tab === k ? "on" : ""}">${l}</button>`).join("")}
     <button id="out" class="sec">خروج</button></nav></header>
     <main>${msgHtml()}${inner}</main>`);
@@ -119,3 +119,46 @@ const views = {
       const y = toYouTubeId(v("vy")); if (!y) return flash("رابط يوتيوب غير صحيح"), go("admin");
       const { error } = await sb.from("videos").insert({ title: v("vt"), youtube_id: y, points: Number(v("vp")) || 10 }); done(error, "تمت الإضافة");
     };
+    document.getElementById("upv").onclick = async () => {
+      const f = document.getElementById("uvf").files[0];
+      if (!f || !v("uvt")) return flash("اكتب العنوان واختار فيديو"), go("admin");
+      const btn = document.getElementById("upv"); btn.disabled = true; btn.textContent = "جاري الرفع... استنى";
+      const path = Date.now() + "-" + Math.random().toString(36).slice(2, 8) + ".mp4";
+      const up = await sb.storage.from("videos").upload(path, f, { contentType: f.type || "video/mp4" });
+      if (up.error) return done(up.error);
+      const url = sb.storage.from("videos").getPublicUrl(path).data.publicUrl;
+      const { error } = await sb.from("videos").insert({ title: v("uvt"), youtube_id: "", video_url: url, points: Number(v("uvp")) || 10 }); done(error, "تم رفع الفيديو");
+    };
+    document.getElementById("addb").onclick = async () => {
+      if (!/^https?:\/\//i.test(v("bu"))) return flash("الرابط لازم يبدأ بـ https"), go("admin");
+      const { error } = await sb.from("books").insert({ title: v("bt"), url: v("bu") }); done(error, "تمت الإضافة");
+    };
+    document.getElementById("adde").onclick = async () => { const { error } = await sb.from("exams").insert({ title: v("et") }); done(error, "تم إنشاء الامتحان"); };
+    document.getElementById("addq").onclick = async () => {
+      const opts = v("qo").split("\n").map((x) => x.trim()).filter(Boolean); const c = Number(v("qc"));
+      if (opts.length < 2 || !(c >= 1 && c <= opts.length)) return flash("اكتب اختيارين على الأقل ورقم إجابة صحيح"), go("admin");
+      const { error } = await sb.from("questions").insert({ exam_id: Number(v("qe")), q: v("qt"), options: opts, correct: c - 1 }); done(error, "تمت إضافة السؤال");
+    };
+  },
+};
+
+async function takeExam(id) {
+  const { data: qs, error } = await sb.rpc("get_questions", { p_exam: id });
+  if (error || !qs?.length) { flash("الامتحان فاضي أو حصل خطأ"); return go("exams"); }
+  shell(`<h2>الامتحان</h2>` + qs.map((q, i) => `<div class="card" data-q="${q.id}"><p><strong>${i + 1}. ${esc(q.q)}</strong></p>
+    ${q.options.map((o, j) => `<label class="opt"><input type="radio" name="q${i}" value="${j}">${esc(o)}</label>`).join("")}</div>`).join("") + `<button id="sub">تسليم</button>`);
+  document.getElementById("sub").onclick = async () => {
+    const answers = qs.map((_, i) => { const c = document.querySelector(`input[name=q${i}]:checked`); return c ? Number(c.value) : -1; });
+    const { data, error: e2 } = await sb.rpc("submit_exam", { p_exam: id, p_answers: answers });
+    if (e2) { flash("خطأ: " + e2.message); return go("exams"); }
+    flash(`نتيجتك ${data.score}/${data.total}${data.gained ? ` · +${data.gained} نقطة` : ""}`);
+    go("exams");
+  };
+}
+
+async function start() {
+  await loadProfile();
+  if (!state.profile) return authView();
+  go(state.tab);
+}
+start();
