@@ -75,7 +75,7 @@ const views = {
       sb.from("videos").select("*").order("id"), sb.from("completions").select("video_id")]);
     const doneSet = new Set((done || []).map((d) => d.video_id));
     shell(`<h2>المحاضرات</h2>` + ((vids || []).map((v) => `<div class="card"><h3>${esc(v.title)}</h3>
-      <div class="video"><iframe src="https://www.youtube-nocookie.com/embed/${esc(v.youtube_id)}" allowfullscreen loading="lazy"></iframe></div>
+      <div class="video">${v.video_url ? `<video controls playsinline preload="metadata" src="${esc(safeUrl(v.video_url))}" style="width:100%;height:100%"></video>` : `<iframe src="https://www.youtube-nocookie.com/embed/${esc(v.youtube_id)}" allowfullscreen loading="lazy"></iframe>`}</div>
       ${doneSet.has(v.id) ? `<span class="ok">✔ تمت (اتحسبت نقاطها)</span>` : `<button data-done="${v.id}">خلصت المحاضرة (+${v.points} نقطة)</button>`}</div>`).join("") || "<p>مفيش محاضرات لسه.</p>"));
     document.querySelectorAll("[data-done]").forEach((b) => b.onclick = async () => {
       const { data, error } = await sb.rpc("complete_video", { p_video: Number(b.dataset.done) });
@@ -105,6 +105,7 @@ const views = {
     const { data: exams } = await sb.from("exams").select("id,title");
     shell(`<h2>لوحة المعلم</h2>
       <div class="card"><h3>إضافة محاضرة</h3><input id="vt" placeholder="العنوان"><input id="vy" dir="ltr" placeholder="رابط يوتيوب (Unlisted)"><input id="vp" type="number" value="10"><button id="addv">إضافة</button></div>
+      <div class="card"><h3>رفع فيديو من الموبايل</h3><input id="uvt" placeholder="العنوان"><input id="uvf" type="file" accept="video/*"><input id="uvp" type="number" value="10"><button id="upv">رفع</button></div>
       <div class="card"><h3>إضافة كتاب</h3><input id="bt" placeholder="العنوان"><input id="bu" dir="ltr" placeholder="رابط PDF (Google Drive مثلا)"><button id="addb">إضافة</button></div>
       <div class="card"><h3>إضافة امتحان</h3><input id="et" placeholder="عنوان الامتحان"><button id="adde">إنشاء</button></div>
       <div class="card"><h3>إضافة سؤال</h3><select id="qe">${(exams || []).map((e) => `<option value="${e.id}">${esc(e.title)}</option>`).join("")}</select>
@@ -117,6 +118,16 @@ const views = {
     document.getElementById("addv").onclick = async () => {
       const y = toYouTubeId(v("vy")); if (!y) return flash("رابط يوتيوب غير صحيح"), go("admin");
       const { error } = await sb.from("videos").insert({ title: v("vt"), youtube_id: y, points: Number(v("vp")) || 10 }); done(error, "تمت الإضافة");
+    };
+    document.getElementById("upv").onclick = async () => {
+      const f = document.getElementById("uvf").files[0];
+      if (!f || !v("uvt")) return flash("اكتب العنوان واختار فيديو"), go("admin");
+      const btn = document.getElementById("upv"); btn.disabled = true; btn.textContent = "جاري الرفع... استنى";
+      const path = Date.now() + "-" + Math.random().toString(36).slice(2, 8) + ".mp4";
+      const up = await sb.storage.from("videos").upload(path, f, { contentType: f.type || "video/mp4" });
+      if (up.error) return done(up.error);
+      const url = sb.storage.from("videos").getPublicUrl(path).data.publicUrl;
+      const { error } = await sb.from("videos").insert({ title: v("uvt"), youtube_id: "", video_url: url, points: Number(v("uvp")) || 10 }); done(error, "تم رفع الفيديو");
     };
     document.getElementById("addb").onclick = async () => {
       if (!/^https?:\/\//i.test(v("bu"))) return flash("الرابط لازم يبدأ بـ https"), go("admin");
