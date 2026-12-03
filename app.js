@@ -14,6 +14,9 @@ html[data-theme="dark"] .ok{color:#5fd38d}
 html[data-theme="dark"] .bad{color:#ff8a7a}
 html[data-theme="dark"] a{color:#8ec5ff}
 html[data-theme="dark"] summary{cursor:pointer}
+html[data-theme="dark"] .tabs{background:#1b2430;border-top-color:#33404f}
+html[data-theme="dark"] .t{color:#9aa7b5}
+html[data-theme="dark"] .t.on{color:#fff}
 .theme-fab{position:fixed;bottom:12px;left:12px;z-index:5;border-radius:99px;padding:8px 12px;font-size:1.1em}`;
 const themeStyle = document.createElement("style");
 themeStyle.textContent = THEME_CSS;
@@ -34,12 +37,12 @@ const patternSvg = (c) => `<svg xmlns="http://www.w3.org/2000/svg" width="240" h
 <text x="30" y="150" font-size="34" font-family="serif" fill="${c}" stroke="none">π</text><text x="110" y="130" font-size="30" font-family="serif" fill="${c}" stroke="none">Σ</text>
 <path d="M170 120h46v34h-46z M193 120v34"/><path d="M60 200a22 22 0 0 1 44 0z"/><circle cx="150" cy="200" r="3"/><circle cx="170" cy="190" r="3"/><circle cx="190" cy="205" r="3"/>
 <path d="M20 100h20l6-12 8 24 6-12h20"/></svg>`;
-const patLight = "url(\"data:image/svg+xml;utf8," + encodeURIComponent(patternSvg("#1f3a5f")) + "\")";
+const patLight = "url(\"data:image/svg+xml;utf8," + encodeURIComponent(patternSvg("#14243d")) + "\")";
 const patDark = "url(\"data:image/svg+xml;utf8," + encodeURIComponent(patternSvg("#ffffff")) + "\")";
 const POLISH_CSS = `
 body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:${patLight};background-size:240px 240px;opacity:.07}
 html[data-theme="dark"] body::before{background-image:${patDark};opacity:.05}
-header{background:linear-gradient(135deg,#1f3a5f,#2f5282)}
+header{background:linear-gradient(135deg,#14243d,#24395c)}
 .card{border:1px solid rgba(31,58,95,.08);transition:box-shadow .2s ease,transform .2s ease;animation:cardin .35s ease both}
 html[data-theme="dark"] .card{border-color:rgba(255,255,255,.07)}
 @media (hover:hover){.card:hover{box-shadow:0 6px 16px rgba(0,0,0,.14);transform:translateY(-2px)}}
@@ -48,7 +51,7 @@ button:hover{filter:brightness(1.06)}
 button:active{transform:scale(.97)}
 .bar>div{background:linear-gradient(90deg,#2e9e5b,#7bd389);transition:width .5s ease}
 .login-art{display:block;margin:0 auto 6px;width:72px;height:72px;opacity:.9}
-.hero-strip{height:4px;border-radius:4px;background:linear-gradient(90deg,#e9a23b,#2e9e5b,#2f5282);margin:-4px 0 10px}
+.hero-strip{height:4px;border-radius:4px;background:linear-gradient(90deg,#e9a23b,#2e9e5b,#24395c);margin:-4px 0 10px}
 @keyframes cardin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.card,button,.bar>div{animation:none!important;transition:none!important}}
 @media (max-width:480px){body::before{background-size:180px 180px}}
@@ -82,14 +85,22 @@ function render(html) { $app.innerHTML = html; }
 function flash(m) { state.msg = m; }
 function msgHtml() { const m = state.msg; state.msg = ""; return m ? `<div class="msg">${esc(m)}</div>` : ""; }
 
+const TAB_ICONS = {
+  home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
+  courses: '<path d="M4 4h6v16H4z"/><path d="M12 4h4v16h-4z"/><path d="M18 6l3 1-3 13-2-.5"/>',
+  profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+  mistakes: '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
+  board: '<path d="M7 4h10v6a5 5 0 0 1-10 0z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/><path d="M12 15v4M8 20h8"/>',
+  admin: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>'
+};
 function shell(inner) {
   const p = state.profile;
   const tabs = [["home", "الرئيسية"], ["courses", "الكورسات"], ["profile", "ملفي"], ["mistakes", "بنك الأخطاء"], ["board", "المتصدرين"]];
   if (isAdmin()) tabs.push(["admin", "إدارة"]);
   render(`<header><strong>منصة التعلم</strong>
-    <nav>${tabs.map(([k, l]) => `<button data-tab="${k}" class="${state.tab === k || (k === "courses" && ["videos", "exams", "books"].includes(state.tab)) ? "on" : ""}">${l}</button>`).join("")}
-    <button id="out" class="sec">خروج</button> <button id="theme" class="sec" data-themebtn title="الوضع الليلي / النهاري">${themeIcon()}</button></nav></header>
-    <main>${msgHtml()}${inner}</main>`);
+    <nav><button id="theme" class="sec" data-themebtn title="الوضع الليلي / النهاري">${themeIcon()}</button> <button id="out" class="sec">تسجيل خروج</button></nav></header>
+    <main>${msgHtml()}${inner}</main>
+    <div class="tabs">${tabs.map(([k, l]) => `<div class="t${state.tab === k || (k === "courses" && ["videos", "exams", "books"].includes(state.tab)) ? " on" : ""}" data-tab="${k}" role="button"><i><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${TAB_ICONS[k] || ""}</svg></i>${l}</div>`).join("")}</div>`);
   document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => go(b.dataset.tab));
   bindTheme(document.getElementById("theme"));
   document.querySelectorAll("[data-sub]").forEach((b) => b.onclick = () => go(b.dataset.sub));
