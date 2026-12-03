@@ -511,8 +511,8 @@ async function takeExam(id) {
   }
   const { data: qs, error: e1 } = await sb.rpc("get_exam_questions", { p_attempt: st.attempt_id });
   if (e1 || !qs?.length) { flash("حصل خطأ في تحميل الأسئلة"); return go("exams"); }
-  render(`<main><h2>الامتحان</h2>` + qs.map((q, i) => `<div class="card" data-q="${q.id}"><p><strong>${i + 1}. ${esc(q.q)}</strong></p>
-    ${q.options.map((o, j) => `<label class="opt"><input type="radio" name="q${i}" value="${j}">${esc(o)}</label>`).join("")}</div>`).join("") + `<button id="sub">تسليم</button></main>`);
+  render(`<main style="padding-bottom:130px"><h2>الامتحان</h2>` + qs.map((q, i) => `<div class="card" data-q="${q.id}"${i ? ' style="display:none"' : ""}><p><strong>${i + 1}. ${esc(q.q)}</strong></p>
+    ${q.options.map((o, j) => `<label class="opt"><input type="radio" name="q${i}" value="${j}">${esc(o)}</label>`).join("")}<button type="button" class="sec" data-flag="${i}">🚩 علّم للمراجعة</button></div>`).join("") + `<button id="sub">تسليم</button></main>`);
   const endAt = Date.now() + st.seconds * 1000;
   let finished = false;
   const bar = document.createElement("div");
@@ -528,10 +528,39 @@ async function takeExam(id) {
   const onPageHide = () => finish("left");
   document.addEventListener("visibilitychange", onHide);
   window.addEventListener("pagehide", onPageHide);
-  document.getElementById("sub").onclick = () => finish("submit");
+  const flagged = new Set();
+  let cur = 0;
+  const cards = $app.querySelectorAll("[data-q]");
+  const subBtn = document.getElementById("sub");
+  const nav = document.createElement("div");
+  nav.style.cssText = "position:fixed;bottom:0;left:0;right:0;background:#1e2733;padding:6px;z-index:8";
+  document.body.appendChild(nav);
+  const isAns = (i) => !!document.querySelector(`input[name=q${i}]:checked`);
+  const show = (i) => { cur = Math.max(0, Math.min(qs.length - 1, i)); cards.forEach((c, k) => { c.style.display = k === cur ? "" : "none"; }); subBtn.style.display = cur === qs.length - 1 ? "" : "none"; refresh(); window.scrollTo(0, 0); };
+  function refresh() {
+    const bs = "padding:8px 14px;border-radius:8px;border:0;color:#fff;font-weight:bold;";
+    nav.innerHTML = `<div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:6px;direction:rtl">
+      <button type="button" id="nvp" style="${bs}background:${cur === 0 ? "#4b5563" : "#2f6fed"}">→ السابق</button>
+      <span style="color:#fff;align-self:center">${cur + 1} / ${qs.length}</span>
+      <button type="button" id="nvn" style="${bs}background:${cur === qs.length - 1 ? "#4b5563" : "#2f6fed"}">التالي ←</button></div>
+      <div id="nvs" style="display:flex;gap:4px;overflow-x:auto;direction:ltr;padding-bottom:2px">${qs.map((_, i) => `<button type="button" data-go="${i}" style="flex:0 0 auto;min-width:36px;padding:5px 6px;border-radius:6px;color:#fff;border:${i === cur ? "2px solid #fff" : "2px solid transparent"};background:${flagged.has(i) ? "#f59e0b" : isAns(i) ? "#16a34a" : "#6b7280"}">${flagged.has(i) ? "🚩" : ""}${i + 1}</button>`).join("")}</div>`;
+    document.getElementById("nvp").onclick = () => show(cur - 1);
+    document.getElementById("nvn").onclick = () => show(cur + 1);
+    nav.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => show(Number(b.dataset.go)));
+    const me = nav.querySelector(`[data-go="${cur}"]`); if (me && me.scrollIntoView) me.scrollIntoView({ block: "nearest", inline: "center" });
+    $app.querySelectorAll("[data-flag]").forEach((b) => { b.textContent = flagged.has(Number(b.dataset.flag)) ? "🚩 معلّم للمراجعة (دوس لإلغاء العلامة)" : "🚩 علّم للمراجعة"; });
+  }
+  $app.querySelectorAll("[data-flag]").forEach((b) => b.onclick = () => { const i = Number(b.dataset.flag); if (flagged.has(i)) flagged.delete(i); else flagged.add(i); refresh(); });
+  $app.querySelectorAll("input[type=radio]").forEach((r) => r.onchange = refresh);
+  show(0);
+  subBtn.onclick = () => {
+    const un = qs.filter((_, i) => !isAns(i)).length;
+    if ((un || flagged.size) && !confirm(`فاضل ${un} سؤال من غير إجابة${flagged.size ? " و" + flagged.size + " سؤال معلّم للمراجعة" : ""}. تسلّم برضه؟`)) return;
+    finish("submit");
+  };
   async function finish(reason) {
     if (finished) return; finished = true;
-    clearInterval(tick); bar.remove();
+    clearInterval(tick); bar.remove(); nav.remove();
     document.removeEventListener("visibilitychange", onHide);
     window.removeEventListener("pagehide", onPageHide);
     const answers = qs.map((_, i) => { const c = document.querySelector(`input[name=q${i}]:checked`); return c ? Number(c.value) : -1; });
