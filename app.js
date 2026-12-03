@@ -71,6 +71,9 @@ const toYouTubeId = (v) => {
   if (m) return m[1];
   return /^[A-Za-z0-9_-]{11}$/.test(v) ? v : null;
 };
+const avatarHtml = (url, name, size) => url
+  ? `<img src="${esc(url)}" alt="" width="${size}" height="${size}" style="border-radius:50%;object-fit:cover;flex:0 0 auto;vertical-align:middle">`
+  : `<span style="display:inline-flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border-radius:50%;background:#e9a23b;color:#222;font-weight:bold;flex:0 0 auto;vertical-align:middle">${esc((name || "?").trim().charAt(0))}</span>`;
 const safeUrl = (u) => (/^https?:\/\//i.test(u) ? u : "#");
 const isAdmin = () => state.profile?.role === "admin";
 
@@ -125,6 +128,7 @@ function authView() {
   document.getElementById("signup").onclick = async () => {
     const row = document.getElementById("nameRow");
     if (row.style.display === "none") { row.style.display = "block"; flash(""); return; }
+    if (!val("name")) return alert("اكتب اسمك الأول عشان يظهر في المنصة");
     const { error } = await sb.auth.signUp({ email: val("email"), password: document.getElementById("pw").value, options: { data: { name: val("name") || "طالب" } } });
     if (error) { flash("تعذر إنشاء الحساب: " + error.message); authView(); }
     else { flash("تم إنشاء الحساب. لو طُلب تأكيد الإيميل أكده ثم سجل الدخول."); start(); }
@@ -246,7 +250,8 @@ const views = {
     const away = state.prevSeen ? Math.floor((Date.now() - new Date(state.prevSeen).getTime()) / 86400000) : 0;
     shell(`${away >= 3 ? `<div class="msg">وحشتنا! آخر مرة دخلت من ${away} يوم. ابدأ بمحاضرة أو امتحان النهاردة وكمّل من مكانك.</div>` : ""}
       ${(anns || []).map((a) => `<div class="card" style="border-right:4px solid #e9a23b"><strong>📢 إعلان</strong><p style="white-space:pre-wrap">${esc(a.body)}</p><p class="muted">${new Date(a.created_at).toLocaleDateString("ar-EG")}</p></div>`).join("")}
-      <div class="card"><div class="hero-strip"></div><h2>أهلاً ${esc(p.name)}</h2>
+      <div class="card"><div class="hero-strip"></div><h2 style="display:flex;align-items:center;gap:10px">${avatarHtml(p.avatar_url, p.name, 44)} <span>أهلاً ${esc(p.name)}</span></h2>
+      ${p.name === "طالب" ? `<p class="muted">اسمك لسه "طالب". <button class="sec" data-sub="profile">اكتب اسمك</button></p>` : ""}
       <p>المستوى <strong>${level(p.points)}</strong> · النقاط <strong>${p.points}</strong></p>
       <div class="bar"><div style="width:${into}%"></div></div>
       <p><button class="sec" data-tab="profile">ملفي وتقييمي</button></p><p class="muted">باقي ${100 - into} نقطة للمستوى الجاي. المحاضرة بتديك نقاطها مرة واحدة، والامتحان بيديك ٥ نقاط لكل إجابة صح (أحسن نتيجة بس).</p></div>`);
@@ -278,6 +283,9 @@ const views = {
       <div class="card"><h3>${esc(p.name)}</h3>
         <p>المستوى <strong>${level(p.points)}</strong> · النقاط <strong>${p.points}</strong>${rank ? ` · ترتيبك <strong>${rank}</strong> من ${(rk || []).length}` : ""}</p>
         <div class="bar"><div style="width:${into}%"></div></div><p class="muted">باقي ${100 - into} نقطة للمستوى الجاي</p></div>
+      <div class="card"><h3>صورتك واسمك</h3><p>${avatarHtml(p.avatar_url, p.name, 72)}</p>
+        <input id="avfile" type="file" accept="image/*" style="display:none"><button class="sec" id="avpick">${p.avatar_url ? "غيّر الصورة" : "اختار صورة"}</button> ${p.avatar_url ? `<button class="sec" id="avdel">احذف الصورة</button>` : ""}
+        <input id="myname" value="${esc(p.name)}" maxlength="40" style="margin-top:12px"><button id="savename">حفظ الاسم</button></div>
       <div class="card"><h3>التقييم العام: ${overall}%</h3><p>${label}</p><div class="bar"><div style="width:${overall}%"></div></div>
         <details style="margin-top:8px"><summary>إزاي التقييم بيتحسب؟</summary>
         <p class="muted">لكل كورس: ٦٠٪ من متوسط أحسن نتيجة في كل امتحان (الامتحان اللي ما حليتوش بيتحسب صفر) + ٤٠٪ من نسبة المحاضرات اللي خلصتها. لو الكورس فيه امتحانات بس أو محاضرات بس، بيتحسب على اللي موجود. التقييم العام = متوسط نسب الكورسات. بتحسّن تقييمك لما تخلص محاضرات وتعيد الامتحانات وتجيب نتيجة أحسن (بتتحسب أحسن محاولة بس).</p></details></div>
@@ -285,6 +293,50 @@ const views = {
         <div class="bar"><div style="width:${Math.round(100 * r.pct)}%"></div></div>
         <p class="muted">المحاضرات: ${r.v.filter((x) => doneSet.has(x.id)).length} من ${r.v.length} (${pc(r.lec)}) · متوسط الامتحانات: ${pc(r.ex)}</p>
         ${r.e.map((x) => `<p>${esc(x.title)}: ${best[x.id] === undefined ? "لسه ما اتحلش" : `أحسن نتيجة <strong>${Math.round(100 * best[x.id])}%</strong>`}</p>`).join("")}</div>`).join("") || "<p>ابدأ محاضرة أو امتحان وهيظهر تقييمك هنا.</p>"}`);
+    const resizeAvatar = (file) => new Promise((resolve, reject) => {
+      const img = new Image(), u = URL.createObjectURL(file);
+      img.onload = () => {
+        const c = document.createElement("canvas"); c.width = c.height = 256;
+        const m = Math.min(img.width, img.height), sx = (img.width - m) / 2, sy = (img.height - m) / 2;
+        c.getContext("2d").drawImage(img, sx, sy, m, m, 0, 0, 256, 256);
+        URL.revokeObjectURL(u);
+        c.toBlob((b) => (b ? resolve(b) : reject(new Error("صورة غير صالحة"))), "image/jpeg", 0.85);
+      };
+      img.onerror = () => reject(new Error("الملف مش صورة"));
+      img.src = u;
+    });
+    const oldAvatarPath = () => { const m = (p.avatar_url || "").split("/avatars/")[1]; return m ? decodeURIComponent(m.split("?")[0]) : null; };
+    document.getElementById("avpick").onclick = () => document.getElementById("avfile").click();
+    document.getElementById("avfile").onchange = async (ev) => {
+      const f = ev.target.files[0]; if (!f) return;
+      try {
+        const blob = await resizeAvatar(f);
+        const uid = (await sb.auth.getUser()).data.user.id;
+        const path = uid + "/a-" + Date.now() + ".jpg";
+        const up = await sb.storage.from("avatars").upload(path, blob, { contentType: "image/jpeg" });
+        if (up.error) throw up.error;
+        const url = sb.storage.from("avatars").getPublicUrl(path).data.publicUrl;
+        const { error } = await sb.rpc("set_my_avatar", { p_url: url });
+        if (error) throw error;
+        const old = oldAvatarPath(); if (old) { try { await sb.storage.from("avatars").remove([old]); } catch (e) {} }
+        flash("تم تغيير الصورة"); go("profile");
+      } catch (e) { alert("تعذر رفع الصورة: " + (e.message || e)); }
+    };
+    const avDel = document.getElementById("avdel");
+    if (avDel) avDel.onclick = async () => {
+      const old = oldAvatarPath();
+      const { error } = await sb.rpc("set_my_avatar", { p_url: null });
+      if (error) return alert("تعذر الحذف: " + error.message);
+      if (old) { try { await sb.storage.from("avatars").remove([old]); } catch (e) {} }
+      flash("تم حذف الصورة"); go("profile");
+    };
+    document.getElementById("savename").onclick = async () => {
+      const n = document.getElementById("myname").value.trim();
+      if (n.length < 2) return alert("الاسم لازم حرفين على الأقل");
+      const { error } = await sb.rpc("set_my_name", { p_name: n });
+      if (error) return alert("تعذر حفظ الاسم: " + error.message);
+      flash("تم حفظ الاسم"); go("home");
+    };
   },
   async courses() {
     stopTrackers();
@@ -355,8 +407,9 @@ const views = {
     shell(courseBar("books") + `<h2>الملفات (مذكرات وكتب)</h2>` + ((data || []).map((b) => `<div class="card"><a href="${esc(safeUrl(b.url))}" target="_blank" rel="noopener">${esc(b.title)}</a></div>`).join("") || "<p>مفيش كتب لسه.</p>"));
   },
   async board() {
-    const { data } = await sb.rpc("leaderboard");
-    shell(`<h2>المتصدرين</h2><div class="card">${(data || []).map((r, i) => `<p>${i + 1}. ${esc(r.name)} · مستوى ${level(r.points)} · ${r.points} نقطة</p>`).join("") || "لا يوجد بيانات"}</div>`);
+    let { data, error } = await sb.rpc("leaderboard_av");
+    if (error) ({ data } = await sb.rpc("leaderboard"));
+    shell(`<h2>المتصدرين</h2><div class="card">${(data || []).map((r, i) => `<p style="display:flex;align-items:center;gap:8px;margin:6px 0"><span style="min-width:26px;text-align:center">${["🥇","🥈","🥉"][i] || (i + 1) + "."}</span>${avatarHtml(r.avatar_url, r.name, 32)}<span>${esc(r.name)} · مستوى ${level(r.points)} · ${r.points} نقطة</span></p>`).join("") || "لا يوجد بيانات"}</div>`);
   },
   async exams() {
     const [{ data: ex }, { data: at }, { data: cn }] = await Promise.all([byCourse(sb.from("exams").select("*")).order("id"), sb.from("attempts").select("id,exam_id,score,total,status,legacy,created_at,answers").order("id"), sb.rpc("exam_counts")]);
