@@ -540,9 +540,9 @@ async function takeExam(id) {
   function refresh() {
     const bs = "padding:8px 14px;border-radius:8px;border:0;color:#fff;font-weight:bold;";
     nav.innerHTML = `<div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:6px;direction:rtl">
-      <button type="button" id="nvp" style="${bs}background:${cur === 0 ? "#4b5563" : "#2f6fed"}">→ السابق</button>
-      <span style="color:#fff;align-self:center">${cur + 1} / ${qs.length}</span>
-      <button type="button" id="nvn" style="${bs}background:${cur === qs.length - 1 ? "#4b5563" : "#2f6fed"}">التالي ←</button></div>
+      <button type="button" id="nvn" style="${bs}background:${cur === qs.length - 1 ? "#4b5563" : "#2f6fed"}">التالي →</button>
+      <span style="color:#fff;align-self:center;direction:ltr;unicode-bidi:isolate">${cur + 1} / ${qs.length}</span>
+      <button type="button" id="nvp" style="${bs}background:${cur === 0 ? "#4b5563" : "#2f6fed"}">← السابق</button></div>
       <div id="nvs" style="display:flex;gap:4px;overflow-x:auto;direction:ltr;padding-bottom:2px">${qs.map((_, i) => `<button type="button" data-go="${i}" style="flex:0 0 auto;min-width:36px;padding:5px 6px;border-radius:6px;color:#fff;border:${i === cur ? "2px solid #fff" : "2px solid transparent"};background:${flagged.has(i) ? "#f59e0b" : isAns(i) ? "#16a34a" : "#6b7280"}">${flagged.has(i) ? "🚩" : ""}${i + 1}</button>`).join("")}</div>`;
     document.getElementById("nvp").onclick = () => show(cur - 1);
     document.getElementById("nvn").onclick = () => show(cur + 1);
