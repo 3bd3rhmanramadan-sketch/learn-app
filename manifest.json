@@ -1,0 +1,14 @@
+{
+  "name": "SAT Academy",
+  "short_name": "SAT Academy",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#14243d",
+  "theme_color": "#14243d",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": [
+    { "src": "IMG_20261203_201321_675.jpg", "sizes": "192x192", "type": "image/jpeg", "purpose": "any" },
+    { "src": "IMG_20261203_201324_963.jpg", "sizes": "512x512", "type": "image/jpeg", "purpose": "any" }
+  ]
+}
