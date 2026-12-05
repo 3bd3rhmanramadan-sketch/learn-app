@@ -25,6 +25,14 @@ async function send(token, chat, text) {
   return await r.json().catch(() => ({}));
 }
 
+function arNum(n, one, two, few, many) {
+  const v = Math.abs(Number(n) || 0);
+  if (v === 1) return one;
+  if (v === 2) return two;
+  if (v >= 3 && v <= 10) return v + " " + few;
+  return v + " " + many;
+}
+
 function todayItems(lectures, questions, days, minutes) {
   const ML = 25, MQ = 1.5;
   const cap = Math.max(30, minutes);
@@ -59,11 +67,11 @@ module.exports = async (req, res) => {
     const days = Math.max(0, Number(r.days_left) || 0);
     const items = todayItems(Number(r.lectures_left) || 0, Number(r.questions_left) || 0, days || 1, Number(r.daily_minutes) || 60);
     const parts = [];
-    if (items.lectures > 0) parts.push(items.lectures + " محاضرة");
-    if (items.questions > 0) parts.push(items.questions + " سؤال");
+    if (items.lectures > 0) parts.push(arNum(items.lectures, "محاضرة واحدة", "محاضرتين", "محاضرات", "محاضرة"));
+    if (items.questions > 0) parts.push(arNum(items.questions, "سؤال واحد", "سؤالين", "أسئلة", "سؤال"));
     const plan = parts.length ? parts.join(" + ") : "مراجعة خفيفة";
     const text = "صباح الخير " + String(r.name || "") + " ☀️\n" +
-      "باقي <b>" + days + "</b> يوم على امتحان <b>" + String(r.course_title || "") + "</b>.\n" +
+      "باقي <b>" + arNum(days, "يوم واحد", "يومين", "أيام", "يوم") + "</b> على امتحان <b>" + String(r.course_title || "") + "</b>.\n" +
       "النهاردة: <b>" + plan + "</b>\n" +
       "خطتك: " + SITE;
     const out = await send(token, r.chat_id, text);

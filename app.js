@@ -791,9 +791,9 @@ function scheduleCanvas(p, r) {
   g.fillStyle = "#4a5568"; g.font = "normal 34px " + FAM;
   const when = new Date(p.exam_date + "T00:00:00").toLocaleDateString("ar-EG", { day: "numeric", month: "long", year: "numeric" });
   g.fillText("امتحانك: " + when, X, 322);
-  g.fillText("باقي " + r.days + " يوم · " + (p.minutes >= 60 ? (p.minutes / 60) + " ساعة" : p.minutes + " دقيقة") + " في اليوم", X, 372);
+  g.fillText("باقي " + arDays(r.days) + " · " + (p.minutes >= 60 ? (p.minutes / 60) + " ساعة" : p.minutes + " دقيقة") + " في اليوم", X, 372);
   g.fillStyle = "#8a94a6"; g.font = "normal 28px " + FAM;
-  g.fillText("فاضل " + r.lect + " محاضرة و" + r.qs + " سؤال · الخطة كلها حوالي " + Math.round(r.built.totalMin / 60) + " ساعة", X, 418);
+  g.fillText("فاضل " + arLectures(r.lect) + " و" + arQuestions(r.qs) + " · الخطة كلها حوالي " + Math.round(r.built.totalMin / 60) + " ساعة", X, 418);
 
   g.strokeStyle = "#dde3ea"; g.lineWidth = 2;
   g.beginPath(); g.moveTo(86, 448); g.lineTo(W - 86, 448); g.stroke();
@@ -804,8 +804,8 @@ function scheduleCanvas(p, r) {
     const d = new Date(start.getTime() + i * 86400000);
     const label = i === 0 ? "النهاردة" : i === 1 ? "بكره" : d.toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long" });
     const items = [];
-    if (row.lectures > 0) items.push(row.lectures + " محاضرة");
-    if (row.questions > 0) items.push(row.questions + " سؤال");
+    if (row.lectures > 0) items.push(arLectures(row.lectures));
+    if (row.questions > 0) items.push(arQuestions(row.questions));
     if (i % 2 === 0) { g.fillStyle = "rgba(20,36,61,.04)"; g.fillRect(86, y - 52, W - 172, 78); }
     g.fillStyle = "#14243d"; g.font = "bold 34px " + FAM; g.fillText(label, X, y);
     g.fillStyle = "#4a5568"; g.font = "normal 34px " + FAM; g.textAlign = "left";
@@ -820,6 +820,18 @@ function scheduleCanvas(p, r) {
   g.fillStyle = "#8a94a6"; g.font = "normal 28px " + FAM; g.fillText("sat-academy-eg.vercel.app", X, fy + 46);
   return c;
 }
+
+function arNum(n, one, two, few, many) {
+  const v = Math.abs(Number(n) || 0);
+  if (v === 1) return one;
+  if (v === 2) return two;
+  if (v >= 3 && v <= 10) return v + " " + few;
+  return v + " " + many;
+}
+
+function arDays(n) { return arNum(n, "يوم واحد", "يومين", "أيام", "يوم"); }
+function arLectures(n) { return arNum(n, "محاضرة واحدة", "محاضرتين", "محاضرات", "محاضرة"); }
+function arQuestions(n) { return arNum(n, "سؤال واحد", "سؤالين", "أسئلة", "سؤال"); }
 
 const SCHED_KEY = "study_plan_v1";
 
@@ -864,7 +876,7 @@ function loadScheduleCard() {
     box.innerHTML = `<p class="muted">حدد تاريخ امتحانك والمادة والوقت اللي عندك في اليوم، والمنصة تقسملك المحاضرات والأسئلة على الأيام لحد الامتحان.</p><p><button id="schednew">اعمل خطتك</button></p>`;
   } else {
     const d = daysUntil(p.exam_date);
-    box.innerHTML = `<p>📚 ${esc(p.course_title)} · امتحانك ${d > 0 ? `بعد <strong>${d}</strong> يوم` : d === 0 ? "النهاردة" : "عدّى"}</p>
+    box.innerHTML = `<p>📚 ${esc(p.course_title)} · ${d > 0 ? `باقي <strong>${arDays(d)}</strong> على الامتحان` : d === 0 ? "الامتحان النهاردة" : "الامتحان عدّى"}</p>
       <p class="muted">${p.minutes} دقيقة في اليوم · ${new Date(p.exam_date + "T00:00:00").toLocaleDateString("ar-EG")}</p>
       <p><button id="schedopen">افتح الخطة</button> <button class="sec" id="schednew">خطة جديدة</button></p>`;
   }
@@ -937,14 +949,14 @@ async function studySchedule() {
       const d = new Date(start.getTime() + i * 86400000);
       const label = i === 0 ? "النهاردة" : i === 1 ? "بكره" : d.toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long" });
       const items = [];
-      if (row.lectures > 0) items.push(`${row.lectures} محاضرة`);
-      if (row.questions > 0) items.push(`${row.questions} سؤال`);
+      if (row.lectures > 0) items.push(arLectures(row.lectures));
+      if (row.questions > 0) items.push(arQuestions(row.questions));
       return `<p style="display:flex;gap:8px;margin:8px 0"><span class="muted" style="min-width:120px">${esc(label)}</span><span>${items.length ? items.join(" + ") : "مراجعة خفيفة"}</span></p>`;
     }).join("");
     shell(`<h2>🗓️ جدول المذاكرة</h2>
       <div class="card"><h3>${esc(p.course_title)}</h3>
-        <p>امتحانك بعد <strong>${r.days}</strong> يوم · ${p.minutes >= 60 ? (p.minutes / 60) + " ساعة" : p.minutes + " دقيقة"} في اليوم</p>
-        <p class="muted">فاضل ${r.lect} محاضرة و${r.qs} سؤال. الخطة كلها حوالي ${Math.round(r.built.totalMin / 60)} ساعة.</p>
+        <p>باقي <strong>${arDays(r.days)}</strong> على الامتحان · ${p.minutes >= 60 ? (p.minutes / 60) + " ساعة" : p.minutes + " دقيقة"} في اليوم</p>
+        <p class="muted">فاضل ${arLectures(r.lect)} و${arQuestions(r.qs)}. الخطة كلها حوالي ${Math.round(r.built.totalMin / 60)} ساعة.</p>
         ${r.built.tight ? `<p class="bad">الوقت ضيق: محتاج ${Math.ceil(r.built.needPerDay / 6) / 10} ساعة في اليوم عشان تخلص قبل الامتحان.</p>` : ""}
       </div>
       <div class="card"><h3>يوم بيوم</h3>${rows || "<p>مفيش حاجة فاضلة، خلصت كل حاجة 🎉</p>"}</div>
