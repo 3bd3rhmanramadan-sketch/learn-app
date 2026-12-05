@@ -291,6 +291,7 @@ const views = {
         <p>المستوى <strong>${level(p.points)}</strong> · النقاط <strong>${p.points}</strong>${rank ? ` · ترتيبك <strong>${rank}</strong> من ${(rk || []).length}` : ""}</p>
         <div class="bar"><div style="width:${into}%"></div></div><p class="muted">باقي ${100 - into} نقطة للمستوى الجاي</p></div>
       <div class="card" id="tgcard"><h3>🔔 إشعارات تليجرام</h3><div id="tgbox"><p class="muted">بتحمّل...</p></div></div>
+      <div class="card"><h3>🗓️ جدول المذاكرة</h3><div id="schedbox"><p class="muted">بتحمّل...</p></div></div>
       <div class="card"><h3>صورتك واسمك</h3><p>${avatarHtml(p.avatar_url, p.name, 72)}</p>
         <input id="avfile" type="file" accept="image/*" style="display:none"><button class="sec" id="avpick">${p.avatar_url ? "غيّر الصورة" : "اختار صورة"}</button> ${p.avatar_url ? `<button class="sec" id="avdel">احذف الصورة</button>` : ""}
         <input id="myname" value="${esc(p.name)}" maxlength="40" style="margin-top:12px"><button id="savename">حفظ الاسم</button></div>
@@ -302,6 +303,7 @@ const views = {
         <p class="muted">المحاضرات: ${r.v.filter((x) => doneSet.has(x.id)).length} من ${r.v.length} (${pc(r.lec)}) · متوسط الامتحانات: ${pc(r.ex)}</p>
         ${r.e.map((x) => `<p>${esc(x.title)}: ${best[x.id] === undefined ? "لسه ما اتحلش" : `أحسن نتيجة <strong>${Math.round(100 * best[x.id])}%</strong>`}</p>`).join("")}</div>`).join("") || "<p>ابدأ محاضرة أو امتحان وهيظهر تقييمك هنا.</p>"}`);
     loadTelegram();
+    loadScheduleCard();
     const resizeAvatar = (file) => new Promise((resolve, reject) => {
       const img = new Image(), u = URL.createObjectURL(file);
       img.onload = () => {
@@ -768,6 +770,132 @@ async function showReview(attemptId, info) {
 }
 
 // ===== اختبرني في غلطاتي =====
+const SCHED_KEY = "study_plan_v1";
+
+function getPlan() {
+  try { const raw = localStorage.getItem(SCHED_KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+}
+
+function setPlan(p) {
+  try { localStorage.setItem(SCHED_KEY, JSON.stringify(p)); } catch (e) {}
+}
+
+function daysUntil(dateStr) {
+  const now = new Date(); now.setHours(0, 0, 0, 0);
+  const d = new Date(dateStr + "T00:00:00");
+  return Math.round((d - now) / 86400000);
+}
+
+function buildPlan(lectures, questions, days, minutesPerDay) {
+  const ML = 25, MQ = 1.5;
+  const cap = Math.max(30, minutesPerDay);
+  const totalMin = Math.round(lectures * ML + questions * MQ);
+  const needPerDay = days > 0 ? Math.ceil(totalMin / days) : totalMin;
+  const rows = [];
+  let l = lectures, q = questions;
+  for (let d = 0; d < days; d++) {
+    const left = days - d;
+    let todayL = l > 0 ? Math.ceil(l / left) : 0;
+    let todayQ = q > 0 ? Math.ceil(q / left) : 0;
+    while (todayL * ML + todayQ * MQ > cap && todayQ > 0) todayQ--;
+    while (todayL * ML > cap && todayL > 1) todayL--;
+    l -= todayL; q -= todayQ;
+    rows.push({ lectures: todayL, questions: todayQ });
+  }
+  return { rows: rows, totalMin: totalMin, needPerDay: needPerDay, tight: needPerDay > cap, leftLectures: l, leftQuestions: q };
+}
+
+function loadScheduleCard() {
+  const box = document.getElementById("schedbox");
+  if (!box) return;
+  const p = getPlan();
+  if (!p) {
+    box.innerHTML = `<p class="muted">حدد تاريخ امتحانك والمادة والوقت اللي عندك في اليوم، والمنصة تقسملك المحاضرات والأسئلة على الأيام لحد الامتحان.</p><p><button id="schednew">اعمل خطتك</button></p>`;
+  } else {
+    const d = daysUntil(p.exam_date);
+    box.innerHTML = `<p>📚 ${esc(p.course_title)} · امتحانك ${d > 0 ? `بعد <strong>${d}</strong> يوم` : d === 0 ? "النهاردة" : "عدّى"}</p>
+      <p class="muted">${p.minutes} دقيقة في اليوم · ${new Date(p.exam_date + "T00:00:00").toLocaleDateString("ar-EG")}</p>
+      <p><button id="schedopen">افتح الخطة</button> <button class="sec" id="schednew">خطة جديدة</button></p>`;
+  }
+  const nw = document.getElementById("schednew");
+  if (nw) nw.onclick = () => studySchedule();
+  const op = document.getElementById("schedopen");
+  if (op) op.onclick = () => studySchedule();
+}
+
+async function studySchedule() {
+  const [{ data: cs }, { data: vs }, { data: es }, { data: done }, { data: cn }] = await Promise.all([
+    sb.from("courses").select("id,title").order("sort").order("id"),
+    sb.from("videos").select("id,course_id"),
+    sb.from("exams").select("id,course_id"),
+    sb.from("completions").select("video_id"),
+    sb.rpc("exam_counts")]);
+  const doneSet = new Set((done || []).map((x) => x.video_id));
+  const qn = {};
+  (cn || []).forEach((x) => { qn[x.exam_id] = x.n; });
+  const courses = (cs || []).filter((c) => (vs || []).some((v) => v.course_id === c.id) || (es || []).some((e) => e.course_id === c.id));
+  const saved = getPlan();
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const minDate = new Date(today.getTime() + 86400000).toISOString().slice(0, 10);
+
+  const compute = (courseId, examDate, minutes) => {
+    const lect = (vs || []).filter((v) => v.course_id === courseId && !doneSet.has(v.id)).length;
+    const ex = (es || []).filter((e) => e.course_id === courseId);
+    const qs = ex.reduce((t, e) => t + (qn[e.id] || 0), 0);
+    const days = Math.max(1, daysUntil(examDate));
+    return { lect: lect, qs: qs, days: days, built: buildPlan(lect, qs, days, minutes) };
+  };
+
+  const renderForm = () => {
+    shell(`<h2>🗓️ جدول المذاكرة</h2><div class="card">
+      <label>المادة</label>
+      <select id="scourse">${courses.map((c) => `<option value="${c.id}">${esc(c.title)}</option>`).join("")}</select>
+      <label>تاريخ الامتحان</label>
+      <input id="sdate" type="date" min="${minDate}" value="${saved ? saved.exam_date : minDate}">
+      <label>وقت المذاكرة في اليوم</label>
+      <select id="smins">${[30, 45, 60, 90, 120, 150, 180, 240].map((m) => `<option value="${m}"${saved && saved.minutes === m ? " selected" : ""}>${m >= 60 ? (m / 60) + " ساعة" : m + " دقيقة"}</option>`).join("")}</select>
+      <p><button id="sgo">اعمل الخطة</button> <button class="sec" id="sbk">رجوع</button></p></div>`);
+    if (saved) { const sc = document.getElementById("scourse"); if (sc) sc.value = String(saved.course_id); }
+    document.getElementById("sbk").onclick = () => go("profile");
+    document.getElementById("sgo").onclick = () => {
+      const cid = Number(document.getElementById("scourse").value);
+      const d = document.getElementById("sdate").value;
+      const m = Number(document.getElementById("smins").value);
+      if (!d) { alert("اختار تاريخ الامتحان"); return; }
+      const course = courses.find((c) => c.id === cid);
+      setPlan({ course_id: cid, course_title: course ? course.title : "", exam_date: d, minutes: m, created: new Date().toISOString() });
+      renderPlan();
+    };
+  };
+
+  const renderPlan = () => {
+    const p = getPlan();
+    if (!p) { renderForm(); return; }
+    const r = compute(p.course_id, p.exam_date, p.minutes);
+    const start = new Date(); start.setHours(0, 0, 0, 0);
+    const rows = r.built.rows.map((row, i) => {
+      const d = new Date(start.getTime() + i * 86400000);
+      const label = i === 0 ? "النهاردة" : i === 1 ? "بكره" : d.toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long" });
+      const items = [];
+      if (row.lectures > 0) items.push(`${row.lectures} محاضرة`);
+      if (row.questions > 0) items.push(`${row.questions} سؤال`);
+      return `<p style="display:flex;gap:8px;margin:8px 0"><span class="muted" style="min-width:120px">${esc(label)}</span><span>${items.length ? items.join(" + ") : "مراجعة خفيفة"}</span></p>`;
+    }).join("");
+    shell(`<h2>🗓️ جدول المذاكرة</h2>
+      <div class="card"><h3>${esc(p.course_title)}</h3>
+        <p>امتحانك بعد <strong>${r.days}</strong> يوم · ${p.minutes >= 60 ? (p.minutes / 60) + " ساعة" : p.minutes + " دقيقة"} في اليوم</p>
+        <p class="muted">فاضل ${r.lect} محاضرة و${r.qs} سؤال. الخطة كلها حوالي ${Math.round(r.built.totalMin / 60)} ساعة.</p>
+        ${r.built.tight ? `<p class="bad">الوقت ضيق: محتاج ${Math.ceil(r.built.needPerDay / 6) / 10} ساعة في اليوم عشان تخلص قبل الامتحان.</p>` : ""}
+      </div>
+      <div class="card"><h3>يوم بيوم</h3>${rows || "<p>مفيش حاجة فاضلة، خلصت كل حاجة 🎉</p>"}</div>
+      <p><button id="sedit">تعديل الخطة</button> <button class="sec" id="sbk">رجوع</button></p>`);
+    document.getElementById("sedit").onclick = () => renderForm();
+    document.getElementById("sbk").onclick = () => go("profile");
+  };
+
+  if (getPlan()) renderPlan(); else renderForm();
+}
+
 const TG_BOT = "sat_acaemy_eg_bot";
 
 async function loadTelegram() {
