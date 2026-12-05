@@ -77,6 +77,12 @@ const avatarHtml = (url, name, size) => url
 const safeUrl = (u) => (/^https?:\/\//i.test(u) ? u : "#");
 const isAdmin = () => state.profile?.role === "admin";
 
+// ===== بنك الأخطاء: الأسئلة اللي الطالب اتقنها (محفوظة على جهازه) =====
+const clearedKey = () => "mb_cleared_" + ((state.profile && state.profile.id) || "anon");
+const getCleared = () => { try { return new Set(JSON.parse(localStorage.getItem(clearedKey()) || "[]")); } catch (e) { return new Set(); } };
+const addCleared = (id) => { try { const s = getCleared(); s.add(id); localStorage.setItem(clearedKey(), JSON.stringify([...s])); } catch (e) {} };
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
 async function loadProfile() {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) { state.profile = null; return; }
@@ -264,8 +270,9 @@ const views = {
     const doneSet = new Set((done || []).map((d) => d.video_id));
     const best = {};
     (at || []).forEach((a) => { if (a.status !== "in_progress" && a.total > 0) { const r = a.score / a.total; if (best[a.exam_id] === undefined || r > best[a.exam_id]) best[a.exam_id] = r; } });
-    const list = (cs || []).map((c) => ({ id: c.id, title: c.title }));
-    if ((vs || []).concat(es || []).some((x) => x.course_id === null)) list.push({ id: null, title: "غير مصنف" });
+    const list = (cs || [])
+      .filter((c) => (vs || []).some((v) => v.course_id === c.id) || (es || []).some((e) => e.course_id === c.id))
+      .map((c) => ({ id: c.id, title: c.title }));
     const rows = list.map((c) => {
       const v = (vs || []).filter((x) => x.course_id === c.id), e = (es || []).filter((x) => x.course_id === c.id);
       const lec = v.length ? v.filter((x) => doneSet.has(x.id)).length / v.length : null;
@@ -346,8 +353,9 @@ const views = {
       sb.from("exams").select("id,course_id"), sb.from("completions").select("video_id")]);
     const doneSet = new Set((done || []).map((d) => d.video_id));
     const cnt = (arr, id) => (arr || []).filter((x) => (id === null ? x.course_id === null : x.course_id === id));
-    const list = [...(cs || []).map((c) => ({ id: c.id, title: c.title, description: c.description }))];
-    if (cnt(vs, null).length + cnt(bs, null).length + cnt(es, null).length > 0) list.push({ id: "none", title: "غير مصنف", description: "" });
+    const list = (cs || [])
+      .filter((c) => cnt(vs, c.id).length + cnt(bs, c.id).length + cnt(es, c.id).length > 0)
+      .map((c) => ({ id: c.id, title: c.title, description: c.description }));
     const card = (c) => {
       const cid = c.id === "none" ? null : c.id;
       const v = cnt(vs, cid), b = cnt(bs, cid), e = cnt(es, cid);
@@ -393,14 +401,20 @@ const views = {
   async mistakes() {
     const { data, error } = await sb.rpc("mistakes_bank");
     if (error) return shell(`<h2>بنك الأخطاء</h2><p class="bad">تعذر التحميل: ${esc(error.message)}</p>`);
-    const rows = data || [];
+    const cleared = getCleared();
+    const rows = (data || []).filter((r) => !cleared.has(r.id));
     const groups = {};
     rows.forEach((r) => { (groups[r.exam_title] = groups[r.exam_title] || []).push(r); });
-    shell(`<h2>بنك الأخطاء</h2><p class="muted">الأسئلة اللي آخر مرة جاوبت عليها غلط. لما تجاوبها صح في محاولة جديدة بتختفي من هنا. (${rows.length} سؤال)</p>` +
+    shell(`<h2>بنك الأخطاء</h2>
+      ${rows.length ? `<div class="card"><p><strong>${rows.length} سؤال</strong> لسه محتاجين مراجعة.</p>
+      <button id="qz">🎯 اختبرني في غلطاتي (${rows.length})</button>
+      <p class="muted" style="margin-top:8px">الأسئلة اللي آخر مرة جاوبت عليها غلط. جاوب صح في الاختبار السريع أو في محاولة جديدة ويتشال من هنا.</p></div>` : ""}` +
       (rows.length ? Object.entries(groups).map(([t, rs]) => `<h3>${esc(t)} (${rs.length})</h3>` + rs.map((r) => `<div class="card"><p><strong>${esc(r.q)}</strong></p>
         <p class="bad">إجابتك: ${esc(r.options[r.chosen])}</p><p class="ok">الإجابة الصح: ${esc(r.options[r.correct])}</p>
         ${r.explanation ? `<p class="muted"><strong>الشرح:</strong> ${esc(r.explanation)}</p>` : ""}
         ${r.topic ? `<p class="muted"><strong>ركّز على:</strong> ${esc(r.topic)}</p>` : ""}</div>`).join("")).join("") : `<div class="card">مفيش أخطاء متسجلة. حل امتحان وهتظهر هنا الأسئلة اللي غلطت فيها.</div>`));
+    const qz = document.getElementById("qz");
+    if (qz) qz.onclick = () => mistakesQuiz(rows);
   },
   async books() {
     const { data } = await byCourse(sb.from("books").select("*")).order("id");
@@ -714,10 +728,120 @@ async function showReview(attemptId, info) {
     <div class="bar"><div style="width:${pct}%"></div></div>
     <p class="muted">حليت ${answered} سؤال من ${total}.${info?.gained ? ` · +${info.gained} نقطة` : ""}${info && info.attempts_left !== undefined ? ` · المحاولات المتبقية ${info.attempts_left}` : ""}</p>
     ${topics.length ? `<p><strong>المواضيع اللي محتاج تراجعها:</strong></p><ul>${topics.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p class="ok">ممتاز! مفيش أخطاء.</p>`}
-    <button id="bk">رجوع للامتحانات</button></div>
+    <button id="bk">رجوع للامتحانات</button> <button id="shr" class="sec">📤 شارك نتيجتك</button></div>
     <h3>مراجعة الأسئلة</h3>` + (wrong.length ? `<h4>الأسئلة الغلط (${wrong.length})</h4>` + rv.map((r, i) => (r.chosen !== r.correct ? item(r, i) : "")).join("") : "") +
     `<h4>الأسئلة الصح (${total - wrong.length})</h4>` + rv.map((r, i) => (r.chosen === r.correct ? item(r, i) : "")).join(""));
   document.getElementById("bk").onclick = () => go("exams");
+  document.getElementById("shr").onclick = async () => {
+    const btn = document.getElementById("shr");
+    btn.disabled = true; btn.textContent = "بنجهز الصورة...";
+    try {
+      let title = "امتحان";
+      const { data: at } = await sb.from("attempts").select("exam_id").eq("id", attemptId).single();
+      if (at && at.exam_id) { const { data: e } = await sb.from("exams").select("title").eq("id", at.exam_id).single(); if (e) title = e.title; }
+      await shareResultImage({ title, score, total, pct });
+    } catch (e) { alert("تعذر تجهيز الصورة: " + (e.message || e)); }
+    btn.disabled = false; btn.textContent = "📤 شارك نتيجتك";
+  };
+}
+
+// ===== اختبرني في غلطاتي =====
+function mistakesQuiz(rows) {
+  const qs = shuffle(rows.slice()).slice(0, Math.min(10, rows.length)).map((r) => {
+    const opts = shuffle(r.options.map((o, i) => ({ o, i })));
+    return { id: r.id, q: r.q, options: opts.map((x) => x.o), correct: opts.findIndex((x) => x.i === r.correct), explanation: r.explanation, topic: r.topic };
+  });
+  const total = qs.length;
+  let cur = 0, right = 0, answered = false;
+  const finishQuiz = () => {
+    shell(`<h2>خلصت الاختبار</h2><div class="card"><p style="font-size:1.35em"><strong>${right} / ${total}</strong> صح</p>
+      <div class="bar"><div style="width:${total ? Math.round((100 * right) / total) : 0}%"></div></div>
+      <p class="muted">الأسئلة اللي جاوبتها صح اتشالت من بنك الأخطاء.</p>
+      <button id="bk">رجوع لبنك الأخطاء</button></div>`);
+    document.getElementById("bk").onclick = () => go("mistakes");
+  };
+  const draw = () => {
+    const q = qs[cur];
+    shell(`<h2>اختبرني في غلطاتي</h2><div class="card">
+      <p class="muted">سؤال ${cur + 1} من ${total} · صح ${right}</p>
+      <div class="bar"><div style="width:${Math.round((100 * cur) / total)}%"></div></div>
+      <p style="margin-top:12px"><strong>${esc(q.q)}</strong></p>
+      ${q.options.map((o, j) => `<label class="opt" data-opt="${j}"><input type="radio" name="mq" value="${j}">${esc(o)}</label>`).join("")}
+      <div id="fb"></div></div>`);
+    document.querySelectorAll("[data-opt]").forEach((el) => el.onclick = () => {
+      if (answered) return;
+      answered = true;
+      const j = Number(el.dataset.opt);
+      const ok = j === q.correct;
+      if (ok) { right++; addCleared(q.id); }
+      document.querySelectorAll("[data-opt]").forEach((x) => {
+        const k = Number(x.dataset.opt);
+        if (k === q.correct) { x.style.borderColor = "#2e9e5b"; x.style.background = "rgba(46,158,91,.12)"; }
+        else if (k === j) { x.style.borderColor = "#c0392b"; x.style.background = "rgba(192,57,43,.10)"; }
+      });
+      document.getElementById("fb").innerHTML = `<p class="${ok ? "ok" : "bad"}" style="margin-top:10px">${ok ? "✔ صح" : "✘ غلط"}</p>
+        ${!ok ? `<p class="ok">الإجابة الصح: ${esc(q.options[q.correct])}</p>` : ""}
+        ${q.explanation ? `<p class="muted"><strong>الشرح:</strong> ${esc(q.explanation)}</p>` : ""}
+        ${!ok && q.topic ? `<p class="muted"><strong>ركّز على:</strong> ${esc(q.topic)}</p>` : ""}
+        <button id="nx">${cur + 1 < total ? "السؤال اللي بعده" : "خلصت"}</button>`;
+      document.getElementById("nx").onclick = () => { answered = false; cur++; if (cur < total) draw(); else finishQuiz(); };
+    });
+  };
+  draw();
+}
+
+// ===== صورة النتيجة للمشاركة =====
+function wrapLines(g, text, maxWidth) {
+  const words = String(text).split(/\s+/);
+  const lines = []; let line = "";
+  for (const w of words) {
+    const t = line ? line + " " + w : w;
+    if (g.measureText(t).width > maxWidth && line) { lines.push(line); line = w; } else line = t;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+async function shareResultImage({ title, score, total, pct }) {
+  const W = 1080, H = 1350;
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  const F = (size, weight) => `${weight || "normal"} ${size}px "Segoe UI", Tahoma, Arial, system-ui, sans-serif`;
+  g.fillStyle = "#14243d"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#e9a23b"; g.fillRect(0, 0, W, 16);
+  g.fillStyle = "#2e9e5b"; g.fillRect(0, H - 16, W, 16);
+  g.textAlign = "center"; g.direction = "rtl";
+  g.fillStyle = "#ffffff"; g.font = F(58, "bold"); g.fillText("SAT Academy", W / 2, 150);
+  g.fillStyle = "#9aa7b5"; g.font = F(34); g.fillText("منصة تعليمية", W / 2, 205);
+  const name = (state.profile && state.profile.name) || "طالب";
+  g.fillStyle = "#e9a23b"; g.font = F(52, "bold"); g.fillText(name, W / 2, 320);
+  g.fillStyle = "#e8ecf0"; g.font = F(40);
+  const tl = wrapLines(g, title, W - 160).slice(0, 3);
+  tl.forEach((l, i) => g.fillText(l, W / 2, 400 + i * 56));
+  const y = 400 + tl.length * 56 + 120;
+  g.fillStyle = "#ffffff"; g.font = F(140, "bold"); g.fillText(`${score} / ${total}`, W / 2, y);
+  g.fillStyle = "#e9a23b"; g.font = F(92, "bold"); g.fillText(`${pct}%`, W / 2, y + 125);
+  const bw = W - 240, bx = 120, by = y + 185;
+  g.fillStyle = "#2b3a52"; g.fillRect(bx, by, bw, 26);
+  g.fillStyle = pct >= 75 ? "#2e9e5b" : pct >= 50 ? "#e9a23b" : "#c0392b";
+  g.fillRect(bx + bw - bw * (pct / 100), by, bw * (pct / 100), 26);
+  const lab = pct >= 90 ? "ممتاز 🏆" : pct >= 75 ? "جيد جداً 👏" : pct >= 60 ? "جيد 👍" : pct >= 40 ? "محتاج شغل أكتر 💪" : "لسه في البداية 🚀";
+  g.fillStyle = "#ffffff"; g.font = F(54, "bold"); g.fillText(lab, W / 2, by + 130);
+  g.fillStyle = "#9aa7b5"; g.font = F(34); g.fillText("sat-academy-eg.vercel.app", W / 2, H - 130);
+  g.fillStyle = "#e8ecf0"; g.font = F(30); g.fillText("حل امتحاناتك واعرف مستواك", W / 2, H - 78);
+  const blob = await new Promise((res) => c.toBlob(res, "image/png"));
+  if (!blob) throw new Error("تعذر تجهيز الصورة");
+  const file = new File([blob], "sat-academy-result.png", { type: "image/png" });
+  const text = `${name} · ${title}: ${score}/${total} (${pct}%)\nhttps://sat-academy-eg.vercel.app/`;
+  let shared = false;
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text, title: "نتيجتي في SAT Academy" }); shared = true; } } catch (e) { if (e && e.name === "AbortError") return; }
+  if (shared) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "sat-academy-result.png";
+  document.body.appendChild(a); a.click(); a.remove();
+  let copied = false;
+  try { await navigator.clipboard.writeText(text); copied = true; } catch (e) {}
+  alert(copied ? "نزلت الصورة على جهازك ونسخت النص. ارفع الصورة في واتساب والصق النص." : "نزلت الصورة على جهازك. ارفعها في واتساب.");
 }
 
 async function start() {
