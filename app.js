@@ -763,7 +763,7 @@ function mistakesQuiz(rows) {
   const draw = () => {
     const q = qs[cur];
     shell(`<h2>اختبرني في غلطاتي</h2><div class="card">
-      <p class="muted">سؤال ${cur + 1} من ${total} · صح ${right}</p>
+      <p class="muted" id="qcnt">سؤال ${cur + 1} من ${total} · صح ${right}</p>
       <div class="bar"><div style="width:${Math.round((100 * cur) / total)}%"></div></div>
       <p style="margin-top:12px"><strong>${esc(q.q)}</strong></p>
       ${q.options.map((o, j) => `<label class="opt" data-opt="${j}"><input type="radio" name="mq" value="${j}">${esc(o)}</label>`).join("")}
@@ -774,6 +774,8 @@ function mistakesQuiz(rows) {
       const j = Number(el.dataset.opt);
       const ok = j === q.correct;
       if (ok) { right++; addCleared(q.id); }
+      const cntEl = document.getElementById("qcnt");
+      if (cntEl) cntEl.textContent = `سؤال ${cur + 1} من ${total} · صح ${right}`;
       document.querySelectorAll("[data-opt]").forEach((x) => {
         const k = Number(x.dataset.opt);
         if (k === q.correct) { x.style.borderColor = "#2e9e5b"; x.style.background = "rgba(46,158,91,.12)"; }
@@ -819,7 +821,7 @@ async function shareResultImage({ title, score, total, pct }) {
   const tl = wrapLines(g, title, W - 160).slice(0, 3);
   tl.forEach((l, i) => g.fillText(l, W / 2, 400 + i * 56));
   const y = 400 + tl.length * 56 + 120;
-  g.fillStyle = "#ffffff"; g.font = F(140, "bold"); g.fillText(`${score} / ${total}`, W / 2, y);
+  g.direction = "ltr"; g.fillStyle = "#ffffff"; g.font = F(140, "bold"); g.fillText(`${score} / ${total}`, W / 2, y); g.direction = "rtl";
   g.fillStyle = "#e9a23b"; g.font = F(92, "bold"); g.fillText(`${pct}%`, W / 2, y + 125);
   const bw = W - 240, bx = 120, by = y + 185;
   g.fillStyle = "#2b3a52"; g.fillRect(bx, by, bw, 26);
