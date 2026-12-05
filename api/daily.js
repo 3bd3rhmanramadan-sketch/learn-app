@@ -157,18 +157,22 @@ module.exports = async (req, res) => {
   const dayIndex = dayOverride !== null && dayOverride !== "" ? Number(dayOverride) : t.day;
   const lessons = lessonsFor(dayIndex);
 
-  // خطة المذاكرة (لو اتسجلت) — بنجيبها الأول عشان تتحط في نفس الرسالة
-  const planRows = asList(await rpc("bot_due_plans", { p_secret: KEY }));
-  const planByChat = new Map();
-  for (const r of planRows) {
-    if (r && r.chat_id) planByChat.set(String(r.chat_id), r);
-  }
+  const preview = url.searchParams.get("preview");
+  const dry = url.searchParams.get("dry") === "1";
+  const force = url.searchParams.get("force") === "1" || dry || !!preview;
 
   // الساعة 7:00 بتوقيت القاهرة بالظبط. الكرون بيضرب 4 و5 UTC، والفرق بينهم ساعة
   // عشان التوقيت الصيفي (مصر UTC+2 شتاء وUTC+3 صيفا) — اللي بيوصل 7:00 هو اللي بيبعت.
   if (!force && t.hour !== 7) {
     res.status(200).json({ ok: true, skipped: "not 7:00 Cairo", cairo_hour: t.hour });
     return;
+  }
+
+  // خطة المذاكرة (لو اتسجلت) — بنجيبها الأول عشان تتحط في نفس الرسالة
+  const planRows = asList(await rpc("bot_due_plans", { p_secret: KEY }));
+  const planByChat = new Map();
+  for (const r of planRows) {
+    if (r && r.chat_id) planByChat.set(String(r.chat_id), r);
   }
 
   const recips = asList(await rpc("bot_recipients", { p_secret: KEY }));
@@ -181,11 +185,7 @@ module.exports = async (req, res) => {
   }
 
   let targets = Array.from(chats.values());
-  const preview = url.searchParams.get("preview");
   if (preview) targets = [preview];
-
-  const dry = url.searchParams.get("dry") === "1";
-  const force = url.searchParams.get("force") === "1" || dry || !!preview;
 
   let sent = 0;
   let last = "";
