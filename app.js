@@ -834,7 +834,15 @@ async function studySchedule() {
   const qn = {};
   (cn || []).forEach((x) => { qn[x.exam_id] = x.n; });
   const courses = (cs || []).filter((c) => (vs || []).some((v) => v.course_id === c.id) || (es || []).some((e) => e.course_id === c.id));
-  const saved = getPlan();
+  let saved = getPlan();
+  if (!saved) {
+    const { data: dbp, error: dbe } = await sb.rpc("my_study_plan");
+    const row = !dbe && Array.isArray(dbp) ? dbp[0] : null;
+    if (row && row.exam_date) {
+      saved = { course_id: row.course_id, course_title: row.course_title || "", exam_date: String(row.exam_date).slice(0, 10), minutes: row.daily_minutes || 60 };
+      setPlan(saved);
+    }
+  }
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const minDate = new Date(today.getTime() + 86400000).toISOString().slice(0, 10);
 
@@ -864,6 +872,7 @@ async function studySchedule() {
       if (!d) { alert("اختار تاريخ الامتحان"); return; }
       const course = courses.find((c) => c.id === cid);
       setPlan({ course_id: cid, course_title: course ? course.title : "", exam_date: d, minutes: m, created: new Date().toISOString() });
+      sb.rpc("save_study_plan", { p_course: cid, p_date: d, p_minutes: m }).then(() => {}, () => {});
       renderPlan();
     };
   };

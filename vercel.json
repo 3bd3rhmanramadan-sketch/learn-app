@@ -1,1 +1,1 @@
-{ "cleanUrls": false }
+{ "cleanUrls": false, "crons": [{ "path": "/api/daily", "schedule": "0 6 * * *" }] }
