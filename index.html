@@ -60,7 +60,7 @@ html[data-theme="dark"] #intro .by{color:#9aa7b5}
   var app = document.getElementById("app");
   var intro = document.getElementById("intro");
   if (!app || !intro) return;
-  var hide = function () { if (app.querySelector("header, .tabs")) intro.style.display = "none"; };
+  var hide = function () { if (app.querySelector("header, .tabs, .authwrap")) intro.style.display = "none"; };
   try { new MutationObserver(hide).observe(app, { childList: true, subtree: true }); } catch (e) {}
   hide();
 })();

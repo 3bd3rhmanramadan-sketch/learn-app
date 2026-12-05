@@ -698,9 +698,9 @@ async function takeExam(id, resumeId) {
   const show = (i) => { cur = Math.max(0, Math.min(qs.length - 1, i)); cards.forEach((c, k) => { c.style.display = k === cur ? "" : "none"; }); subBtn.style.display = cur === qs.length - 1 ? "" : "none"; refresh(); window.scrollTo(0, 0); };
   function refresh() {
     nav.innerHTML = `<div class="exnav-row">
-      <button type="button" id="nvn"${cur === qs.length - 1 ? " disabled" : ""}>التالي →</button>
+      <button type="button" id="nvn"${cur === qs.length - 1 ? " disabled" : ""}>التالي ←</button>
       <span class="pos">${cur + 1} / ${qs.length}</span>
-      <button type="button" id="nvp"${cur === 0 ? " disabled" : ""}>← السابق</button></div>
+      <button type="button" id="nvp"${cur === 0 ? " disabled" : ""}>السابق →</button></div>
       <div class="exdots">${qs.map((_, i) => `<button type="button" data-go="${i}" class="${flagged.has(i) ? "flag" : isAns(i) ? "ans" : ""}${i === cur ? " cur" : ""}">${flagged.has(i) ? "🚩" : ""}${i + 1}</button>`).join("")}</div>`;
     document.getElementById("nvp").onclick = () => show(cur - 1);
     document.getElementById("nvn").onclick = () => show(cur + 1);
