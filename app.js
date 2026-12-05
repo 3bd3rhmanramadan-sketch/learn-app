@@ -290,6 +290,7 @@ const views = {
       <div class="card"><h3>${esc(p.name)}</h3>
         <p>المستوى <strong>${level(p.points)}</strong> · النقاط <strong>${p.points}</strong>${rank ? ` · ترتيبك <strong>${rank}</strong> من ${(rk || []).length}` : ""}</p>
         <div class="bar"><div style="width:${into}%"></div></div><p class="muted">باقي ${100 - into} نقطة للمستوى الجاي</p></div>
+      <div class="card" id="tgcard"><h3>🔔 إشعارات تليجرام</h3><div id="tgbox"><p class="muted">بتحمّل...</p></div></div>
       <div class="card"><h3>صورتك واسمك</h3><p>${avatarHtml(p.avatar_url, p.name, 72)}</p>
         <input id="avfile" type="file" accept="image/*" style="display:none"><button class="sec" id="avpick">${p.avatar_url ? "غيّر الصورة" : "اختار صورة"}</button> ${p.avatar_url ? `<button class="sec" id="avdel">احذف الصورة</button>` : ""}
         <input id="myname" value="${esc(p.name)}" maxlength="40" style="margin-top:12px"><button id="savename">حفظ الاسم</button></div>
@@ -300,6 +301,7 @@ const views = {
         <div class="bar"><div style="width:${Math.round(100 * r.pct)}%"></div></div>
         <p class="muted">المحاضرات: ${r.v.filter((x) => doneSet.has(x.id)).length} من ${r.v.length} (${pc(r.lec)}) · متوسط الامتحانات: ${pc(r.ex)}</p>
         ${r.e.map((x) => `<p>${esc(x.title)}: ${best[x.id] === undefined ? "لسه ما اتحلش" : `أحسن نتيجة <strong>${Math.round(100 * best[x.id])}%</strong>`}</p>`).join("")}</div>`).join("") || "<p>ابدأ محاضرة أو امتحان وهيظهر تقييمك هنا.</p>"}`);
+    loadTelegram();
     const resizeAvatar = (file) => new Promise((resolve, reject) => {
       const img = new Image(), u = URL.createObjectURL(file);
       img.onload = () => {
@@ -766,6 +768,34 @@ async function showReview(attemptId, info) {
 }
 
 // ===== اختبرني في غلطاتي =====
+const TG_BOT = "sat_acaemy_eg_bot";
+
+async function loadTelegram() {
+  const box = document.getElementById("tgbox");
+  if (!box) return;
+  const { data, error } = await sb.rpc("telegram_status");
+  if (error) { const card = document.getElementById("tgcard"); if (card) card.remove(); return; }
+  const row = Array.isArray(data) ? data[0] : data;
+  if (row && row.linked) {
+    box.innerHTML = `<p class="ok">✅ مربوط. هيوصلك إشعار لما ينزل محاضرة أو امتحان جديد، ودرجتك بعد كل امتحان.</p>`;
+    return;
+  }
+  box.innerHTML = `<p class="muted">اربط تليجرام عشان يوصلك إشعار لما ينزل محاضرة أو امتحان جديد، ودرجتك بعد كل امتحان.</p><p><button id="tgbtn">اربط تليجرام</button></p>`;
+  const b = document.getElementById("tgbtn");
+  if (!b) return;
+  b.onclick = async () => {
+    const { data: code, error: e2 } = await sb.rpc("telegram_new_code");
+    if (e2 || !code) { alert("جرّب تاني بعد شوية."); return; }
+    const c = String(code);
+    box.innerHTML = `<p>الكود بتاعك: <strong style="font-size:1.3em;letter-spacing:2px">${esc(c)}</strong></p>
+      <p class="muted">دوس الزرار، هيفتحلك البوت، دوس Start وابعت الكود.</p>
+      <p><a href="https://t.me/${TG_BOT}?start=${encodeURIComponent(c)}" target="_blank" rel="noopener"><button>افتح البوت وابعت الكود</button></a></p>
+      <p><button class="sec" id="tgagain">تحققت من الربط</button></p>`;
+    const again = document.getElementById("tgagain");
+    if (again) again.onclick = () => loadTelegram();
+  };
+}
+
 async function loadComments(videoId, box) {
   const { data, error } = await sb.rpc("lecture_comments_list", { p_video: videoId });
   if (error) { box.innerHTML = ""; return; }
