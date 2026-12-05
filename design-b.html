@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تصميم ب — تطبيق</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#e8ebf2;font-family:"Cairo",system-ui,sans-serif;color:#101828;padding:16px;display:flex;gap:16px;justify-content:center;align-items:flex-start;-webkit-font-smoothing:antialiased}
+  .frame{width:400px;height:688px;background:#f6f7fb;border-radius:28px;overflow:hidden;box-shadow:0 18px 44px rgba(16,24,40,.18);display:flex;flex-direction:column;position:relative}
+  .screen{flex:1;overflow:hidden;display:flex;flex-direction:column;position:relative}
+  .pad{padding:0 18px}
+
+  /* identity header */
+  .hd{background:linear-gradient(135deg,#16243f 0%,#26437a 62%,#2f5aa0 100%);padding:22px 20px 46px;color:#fff;position:relative;border-radius:0 0 26px 26px}
+  .hd .top{display:flex;align-items:center;justify-content:space-between}
+  .mark{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;letter-spacing:.2px}
+  .mark i{width:24px;height:24px;border-radius:8px;background:rgba(255,255,255,.16);display:grid;place-items:center;font-style:normal;font-size:12px}
+  .pill{font-size:10px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.18);padding:4px 9px;border-radius:99px;font-weight:600}
+  .greet{margin-top:18px;font-size:12px;color:#c9d6ec;font-weight:400}
+  .greet b{display:block;font-size:22px;color:#fff;font-weight:700;margin-top:3px}
+
+  /* level ring */
+  .ringwrap{position:absolute;left:20px;top:96px;text-align:center}
+  .ring{width:74px;height:74px;border-radius:50%;background:conic-gradient(#f0b04a 0 11%,rgba(255,255,255,.16) 11% 100%);display:grid;place-items:center;position:relative}
+  .ring::after{content:"";position:absolute;inset:7px;border-radius:50%;background:#1e3157}
+  .ring b{position:relative;z-index:2;font-size:20px;font-weight:900;letter-spacing:-.5px}
+  .ringwrap span{display:block;font-size:9.5px;color:#b8c8e4;margin-top:5px;font-weight:600}
+
+  /* level chips inside header */
+  .hstat{display:flex;gap:8px;margin-top:16px}
+  .hstat div{flex:1;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:9px 11px}
+  .hstat b{display:block;font-size:15px;font-weight:700}
+  .hstat span{font-size:9.5px;color:#b8c8e4}
+
+  /* cards */
+  .card{background:#fff;border-radius:20px;padding:15px 16px;box-shadow:0 6px 20px rgba(16,24,40,.07)}
+  .lift{margin-top:-32px;position:relative;z-index:3}
+  .sec{margin:18px 0 10px;display:flex;align-items:baseline;justify-content:space-between;padding:0 2px}
+  .sec h2{font-size:14px;font-weight:700}
+  .sec a{font-size:11px;color:#8b95a7;font-weight:600;text-decoration:none}
+
+  .cc{background:#fff;border-radius:20px;padding:14px 15px;box-shadow:0 6px 18px rgba(16,24,40,.06);margin-bottom:10px;display:flex;gap:12px;align-items:flex-start}
+  .tile{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font-size:19px;flex:0 0 auto}
+  .t-bio{background:linear-gradient(145deg,#e6f7ee,#cdecdb)}
+  .t-chem{background:linear-gradient(145deg,#eef1ff,#dbe2ff)}
+  .t-eng{background:linear-gradient(145deg,#fff2e0,#ffe2bf)}
+  .t-math{background:linear-gradient(145deg,#fdeaea,#f9d6d6)}
+  .cc h3{font-size:13.5px;font-weight:700}
+  .cc .sub{font-size:10.5px;color:#8b95a7;margin-top:2px;font-weight:400}
+  .chips{display:flex;gap:5px;margin-top:8px;flex-wrap:wrap}
+  .chip{font-size:9.5px;font-weight:600;color:#41506a;background:#f1f4fa;border-radius:99px;padding:3px 8px}
+  .pb{height:6px;border-radius:99px;background:#eef1f7;margin-top:10px;overflow:hidden}
+  .pb i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#2f6fed,#5aa0ff)}
+  .pb.warm i{background:linear-gradient(90deg,#e39a2c,#f5c168)}
+
+  /* announcement */
+  .ann{margin-top:14px;background:linear-gradient(135deg,#fdf3e2,#fbe9cd);border-radius:18px;padding:13px 15px;display:flex;gap:10px}
+  .ann .ic{width:30px;height:30px;border-radius:10px;background:#f0b04a;display:grid;place-items:center;font-size:14px;flex:0 0 auto}
+  .ann b{font-size:11px;color:#a2731f;font-weight:700}
+  .ann p{font-size:11.5px;color:#6b5638;line-height:1.7;margin-top:3px}
+
+  /* floating tab bar */
+  .tabs{position:absolute;bottom:12px;right:12px;left:12px;background:#fff;border-radius:22px;box-shadow:0 10px 26px rgba(16,24,40,.16);display:flex;justify-content:space-between;padding:8px 10px;z-index:5}
+  .tb{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:9.5px;color:#9aa4b6;font-weight:600;padding:5px 0;border-radius:16px}
+  .tb.on{background:#16243f;color:#fff}
+  .tb.on svg{stroke:#f0b04a}
+  .tb svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+
+  .badge{position:absolute;top:10px;left:14px;font-size:9.5px;color:rgba(255,255,255,.55);letter-spacing:1.6px;font-weight:700;z-index:6}
+  .badge.dark{color:#b6bdc9}
+  .avatar{width:40px;height:40px;border-radius:50%;background:#f0b04a;color:#20160a;display:grid;place-items:center;font-weight:900;font-size:15px;border:2px solid rgba(255,255,255,.5)}
+  .krow{display:flex;align-items:center;justify-content:space-between;padding:12px 2px;font-size:12.5px;font-weight:600}
+  .krow+.krow{border-top:1px solid #f0f2f7}
+  .krow span{font-size:11px;color:#8b95a7;font-weight:500}
+  .stat3{display:flex;gap:8px;margin-top:12px}
+  .stat3 div{flex:1;background:#fff;border-radius:16px;padding:12px 10px;text-align:center;box-shadow:0 4px 14px rgba(16,24,40,.06)}
+  .stat3 b{display:block;font-size:19px;font-weight:900;letter-spacing:-.4px}
+  .stat3 span{font-size:9.5px;color:#8b95a7;font-weight:600}
+</style>
+</head>
+<body>
+
+<!-- HOME -->
+<div class="frame"><div class="badge">B · الرئيسية</div>
+  <div class="screen">
+    <div class="hd">
+      <div class="top">
+        <div class="mark"><i>◆</i> SAT Academy</div>
+        <div class="pill">الفصل الدراسي الأول</div>
+      </div>
+      <div class="greet">مساء الخير<b>يوسف 👋</b></div>
+      <div class="ringwrap"><div class="ring"><b>1</b></div><span>مستواك</span></div>
+      <div class="hstat">
+        <div><b>10</b><span>نقطة</span></div>
+        <div><b>90</b><span>للمستوى الجاي</span></div>
+        <div><b>5</b><span>ترتيبك</span></div>
+      </div>
+    </div>
+
+    <div class="pad">
+      <div class="card lift">
+        <div class="sec" style="margin:0 0 8px"><h2>كمّل من هنا</h2><a>الكل ›</a></div>
+        <div class="cc" style="box-shadow:none;padding:0;margin:0">
+          <div class="tile t-bio">🧬</div>
+          <div style="flex:1">
+            <h3>Biology</h3>
+            <div class="sub">آخر محاضرة: Unit 9 · Cell Division</div>
+            <div class="chips"><span class="chip">8 محاضرات</span><span class="chip">12 ملف</span><span class="chip">3 امتحانات</span></div>
+            <div class="pb"><i style="width:42%"></i></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ann">
+        <div class="ic">📢</div>
+        <div><b>إعلان جديد</b><p>أهلاً يا دكاترة، نزل لكل مادة فيديو حل أسئلة متوقعة لامتحان المدرسة.</p></div>
+      </div>
+
+      <div class="sec"><h2>امتحان مستني منك</h2><a>الامتحانات ›</a></div>
+      <div class="cc">
+        <div class="tile t-eng">📝</div>
+        <div style="flex:1"><h3>Biology · Unit 8 Quiz</h3><div class="sub">12 سؤال · 20 دقيقة</div>
+          <div class="chips"><span class="chip">لسه مابدأتش</span><span class="chip">5 محاولات</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <div class="tb on"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>الرئيسية</div>
+      <div class="tb"><svg viewBox="0 0 24 24"><path d="M4 5h7v15H4zM13 5h7v15h-7z"/></svg>الكورسات</div>
+      <div class="tb"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>ملفي</div>
+      <div class="tb"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>الأخطاء</div>
+      <div class="tb"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4"/><path d="M6 4h12v5a6 6 0 0 1-12 0z"/></svg>المتصدرين</div>
+    </div>
+  </div>
+</div>
+
+<!-- PROFILE -->
+<div class="frame"><div class="badge">B · ملفي</div>
+  <div class="screen">
+    <div class="hd" style="padding-bottom:40px">
+      <div class="top"><div class="mark"><i>◆</i> ملفي</div><div class="pill">الأسبوع ده</div></div>
+      <div style="display:flex;align-items:center;gap:12px;margin-top:16px">
+        <div class="avatar">ي</div>
+        <div><div style="font-size:17px;font-weight:700">يوسف أحمد</div><div style="font-size:10.5px;color:#b8c8e4;margin-top:2px">الترتيب 5 من 9</div></div>
+      </div>
+    </div>
+    <div class="pad">
+      <div class="stat3 lift">
+        <div><b>10</b><span>نقطة</span></div>
+        <div><b>1</b><span>مستوى</span></div>
+        <div><b>5</b><span>ترتيب</span></div>
+      </div>
+
+      <div class="card" style="margin-top:12px">
+        <div style="display:flex;align-items:center;justify-content:space-between">
+          <div><div style="font-size:10px;color:#8b95a7;font-weight:700">المستوى الحالي</div><div style="font-size:19px;font-weight:900;margin-top:2px">1 · مبتدئ</div></div>
+          <div style="text-align:left"><div style="font-size:10px;color:#8b95a7;font-weight:700">باقي</div><div style="font-size:19px;font-weight:900;margin-top:2px">90</div></div>
+        </div>
+        <div class="pb warm" style="margin-top:12px"><i style="width:11%"></i></div>
+        <div style="font-size:10px;color:#9aa4b6;margin-top:8px">المحاضرة بتديك نقاطها مرة واحدة، والامتحان 5 نقاط لكل إجابة صح</div>
+      </div>
+
+      <div class="sec"><h2>إعداداتك</h2></div>
+      <div class="card" style="padding:4px 16px">
+        <div class="krow">جدول المذاكرة <span>لسه مفيش خطة ›</span></div>
+        <div class="krow">إشعارات تليجرام <span>اربط حسابك ›</span></div>
+        <div class="krow">الوضع الليلي <span>مقفول ›</span></div>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <div class="tb"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>الرئيسية</div>
+      <div class="tb"><svg viewBox="0 0 24 24"><path d="M4 5h7v15H4zM13 5h7v15h-7z"/></svg>الكورسات</div>
+      <div class="tb on"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>ملفي</div>
+      <div class="tb"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>الأخطاء</div>
+      <div class="tb"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4"/><path d="M6 4h12v5a6 6 0 0 1-12 0z"/></svg>المتصدرين</div>
+    </div>
+  </div>
+</div>
+
+<!-- COURSES -->
+<div class="frame"><div class="badge">B · الكورسات</div>
+  <div class="screen">
+    <div class="hd" style="padding-bottom:38px">
+      <div class="top"><div class="mark"><i>◆</i> الكورسات</div><div class="pill">4 مواد</div></div>
+      <div class="greet" style="margin-top:14px"><b style="font-size:20px">اختار مادتك</b></div>
+    </div>
+    <div class="pad">
+      <div class="card lift" style="padding:12px 10px">
+        <div class="cc" style="box-shadow:none;padding:6px 6px;margin:0">
+          <div class="tile t-bio">🧬</div>
+          <div style="flex:1"><h3>Biology</h3><div class="sub">12 محاضرة · 18 ملف · 5 امتحانات</div><div class="pb"><i style="width:62%"></i></div></div>
+        </div>
+        <div class="cc" style="box-shadow:none;padding:6px 6px;margin:8px 0 0">
+          <div class="tile t-chem">⚗️</div>
+          <div style="flex:1"><h3>Chemistry</h3><div class="sub">10 محاضرات · 14 ملف · 4 امتحانات</div><div class="pb"><i style="width:38%"></i></div></div>
+        </div>
+        <div class="cc" style="box-shadow:none;padding:6px 6px;margin:8px 0 0">
+          <div class="tile t-eng">📘</div>
+          <div style="flex:1"><h3>English</h3><div class="sub">9 محاضرات · 16 ملف · 6 امتحانات</div><div class="pb"><i style="width:21%"></i></div></div>
+        </div>
+        <div class="cc" style="box-shadow:none;padding:6px 6px;margin:8px 0 0">
+          <div class="tile t-math">➗</div>
+          <div style="flex:1"><h3>Math</h3><div class="sub">8 محاضرات · 11 ملف · 3 امتحانات</div><div class="pb"><i style="width:7%"></i></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <div class="tb"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>الرئيسية</div>
+      <div class="tb on"><svg viewBox="0 0 24 24"><path d="M4 5h7v15H4zM13 5h7v15h-7z"/></svg>الكورسات</div>
+      <div class="tb"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>ملفي</div>
+      <div class="tb"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>الأخطاء</div>
+      <div class="tb"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4"/><path d="M6 4h12v5a6 6 0 0 1-12 0z"/></svg>المتصدرين</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
