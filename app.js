@@ -393,8 +393,10 @@ const views = {
       ${v.summary_url ? `<p><a href="${esc(safeUrl(v.summary_url))}" target="_blank" rel="noopener">📄 ملخص المحاضرة (PDF)</a></p>` : ""}
       <p id="pt${v.id}" class="muted">${doneSet.has(v.id) ? "✔ اكتملت واتحسبت نقاطها" : `شاهدت ${pc}% (بتكتمل عند 90% وبتديك ${v.points} نقطة)`}</p>
       <div id="pf${v.id}"></div>
-      ${state.course && state.course !== "none" ? `<p><button class="sec" data-quiz="${v.id}" data-qcourse="${state.course}">⚡ اختبرني في المحاضرة</button></p>` : ""}</div>`; }).join("") || "<p>مفيش محاضرات لسه.</p>"));
+      ${state.course && state.course !== "none" ? `<p><button class="sec" data-quiz="${v.id}" data-qcourse="${state.course}">⚡ اختبرني في المحاضرة</button></p>` : ""}
+      <div data-cmt="${v.id}"></div></div>`; }).join("") || "<p>مفيش محاضرات لسه.</p>"));
     document.querySelectorAll("[data-quiz]").forEach((b) => b.onclick = () => lectureQuiz(Number(b.dataset.qcourse)));
+    document.querySelectorAll("[data-cmt]").forEach((el) => loadComments(Number(el.dataset.cmt), el));
     (vids || []).forEach((v) => {
       const pc = pctOf(v), p = progMap[v.id];
       const tr = createTracker(v, pc, doneSet.has(v.id));
@@ -425,9 +427,23 @@ const views = {
     shell(courseBar("books") + `<h2>الملفات (مذكرات وكتب)</h2>` + ((data || []).map((b) => `<div class="card"><a href="${esc(safeUrl(b.url))}" target="_blank" rel="noopener">${esc(b.title)}</a></div>`).join("") || "<p>مفيش كتب لسه.</p>"));
   },
   async board() {
-    let { data, error } = await sb.rpc("leaderboard_av");
-    if (error) ({ data } = await sb.rpc("leaderboard"));
-    shell(`<h2>المتصدرين</h2><div class="card">${(data || []).map((r, i) => `<p style="display:flex;align-items:center;gap:8px;margin:6px 0"><span style="min-width:26px;text-align:center">${["🥇","🥈","🥉"][i] || (i + 1) + "."}</span>${avatarHtml(r.avatar_url, r.name, 32)}<span>${esc(r.name)} · مستوى ${level(r.points)} · ${r.points} نقطة</span></p>`).join("") || "لا يوجد بيانات"}</div>`);
+    let { data } = await sb.rpc("leaderboard_av");
+    if (!data) ({ data } = await sb.rpc("leaderboard"));
+    const wk = await sb.rpc("leaderboard_week");
+    const weekRows = !wk.error && Array.isArray(wk.data) ? wk.data : null;
+    const row = (r, i) => `<p style="display:flex;align-items:center;gap:8px;margin:6px 0"><span style="min-width:26px;text-align:center">${["🥇","🥈","🥉"][i] || (i + 1) + "."}</span>${avatarHtml(r.avatar_url, r.name, 32)}<span>${esc(r.name)} · مستوى ${level(r.points)} · ${r.points} نقطة</span></p>`;
+    const list = (rows, empty) => `<div class="card">${(rows || []).map(row).join("") || empty}</div>`;
+    const show = (mode) => {
+      const head = weekRows ? `<p style="display:flex;gap:8px"><button id="bwk" class="${mode === "week" ? "" : "sec"}">الأسبوع ده</button><button id="ball" class="${mode === "all" ? "" : "sec"}">الكل</button></p>` : "";
+      shell(`<h2>المتصدرين</h2>` + head + (mode === "week"
+        ? list(weekRows, "محدش جاب نقط الأسبوع ده لسه. خد الأول.")
+        : list(data, "لا يوجد بيانات")) + (mode === "week" ? `<p class="muted">المتصدرين بيبدأوا من أول كل أسبوع (السبت).</p>` : ""));
+      if (weekRows) {
+        document.getElementById("bwk").onclick = () => show("week");
+        document.getElementById("ball").onclick = () => show("all");
+      }
+    };
+    show(weekRows ? "week" : "all");
   },
   async exams() {
     const [{ data: ex }, { data: at }, { data: cn }] = await Promise.all([byCourse(sb.from("exams").select("*")).order("id"), sb.from("attempts").select("id,exam_id,score,total,status,legacy,created_at,answers,remaining_secs").eq("user_id", state.profile.id).order("id"), sb.rpc("exam_counts")]);
@@ -750,6 +766,30 @@ async function showReview(attemptId, info) {
 }
 
 // ===== اختبرني في غلطاتي =====
+async function loadComments(videoId, box) {
+  const { data, error } = await sb.rpc("lecture_comments_list", { p_video: videoId });
+  if (error) { box.innerHTML = ""; return; }
+  const rows = data || [];
+  box.innerHTML = `<h4 style="margin:16px 0 6px">💬 سؤال أو تعليق (${rows.length})</h4>` +
+    (rows.length ? rows.map((c) => `<div style="border-right:3px solid #dde3ea;padding:6px 10px;margin:6px 0">
+        <strong>${esc(c.name)}</strong> <span class="muted" style="font-size:.85em">${esc(new Date(c.created_at).toLocaleDateString("ar-EG"))}</span>
+        <p style="margin:4px 0;white-space:pre-wrap">${esc(c.body)}</p></div>`).join("")
+      : `<p class="muted">مفيش تعليقات لسه. اكتب أول واحد.</p>`) +
+    `<p><textarea data-cbox="${videoId}" rows="2" placeholder="اكتب سؤالك أو تعليقك عن المحاضرة..." style="width:100%;box-sizing:border-box"></textarea></p>
+     <p><button class="sec" data-csend="${videoId}">ابعت</button></p>`;
+  const btn = box.querySelector(`[data-csend="${videoId}"]`);
+  if (!btn) return;
+  btn.onclick = async () => {
+    const ta = box.querySelector(`[data-cbox="${videoId}"]`);
+    const body = (ta && ta.value ? ta.value : "").trim();
+    if (body.length < 2) return;
+    btn.disabled = true;
+    const { error: e2 } = await sb.rpc("add_lecture_comment", { p_video: videoId, p_body: body });
+    if (e2) { btn.disabled = false; alert("مقدرتش أبعت التعليق. جرّب تاني."); return; }
+    loadComments(videoId, box);
+  };
+}
+
 async function lectureQuiz(courseId) {
   const { data, error } = await sb.rpc("quick_quiz", { p_course_id: courseId, p_limit: 8 });
   if (error) { alert("الاختبار السريع لسه بيتجهز. جرّب تاني بعد شوية."); return; }
