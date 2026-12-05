@@ -791,9 +791,9 @@ function scheduleCanvas(p, r) {
   g.fillStyle = "#4a5568"; g.font = "normal 34px " + FAM;
   const when = new Date(p.exam_date + "T00:00:00").toLocaleDateString("ar-EG", { day: "numeric", month: "long", year: "numeric" });
   g.fillText("امتحانك: " + when, X, 322);
-  g.fillText("باقي " + arDays(r.days) + " · " + (p.minutes >= 60 ? (p.minutes / 60) + " ساعة" : p.minutes + " دقيقة") + " في اليوم", X, 372);
+  g.fillText("باقي " + arDays(r.days) + " · " + (p.minutes >= 60 ? arHours(p.minutes / 60) : p.minutes + " دقيقة") + " في اليوم", X, 372);
   g.fillStyle = "#8a94a6"; g.font = "normal 28px " + FAM;
-  g.fillText("فاضل " + arLectures(r.lect) + " و" + arQuestions(r.qs) + " · الخطة كلها حوالي " + Math.round(r.built.totalMin / 60) + " ساعة", X, 418);
+  g.fillText("فاضل " + arLectures(r.lect) + " و" + arQuestions(r.qs) + " · الخطة كلها حوالي " + arHours(Math.round(r.built.totalMin / 60)), X, 418);
 
   g.strokeStyle = "#dde3ea"; g.lineWidth = 2;
   g.beginPath(); g.moveTo(86, 448); g.lineTo(W - 86, 448); g.stroke();
@@ -832,6 +832,14 @@ function arNum(n, one, two, few, many) {
 function arDays(n) { return arNum(n, "يوم واحد", "يومين", "أيام", "يوم"); }
 function arLectures(n) { return arNum(n, "محاضرة واحدة", "محاضرتين", "محاضرات", "محاضرة"); }
 function arQuestions(n) { return arNum(n, "سؤال واحد", "سؤالين", "أسئلة", "سؤال"); }
+function arHours(n) {
+  const v = Number(n) || 0;
+  if (!Number.isInteger(v)) return v + " ساعة";
+  if (v === 1) return "ساعة واحدة";
+  if (v === 2) return "ساعتين";
+  if (v >= 3 && v <= 10) return v + " ساعات";
+  return v + " ساعة";
+}
 
 const SCHED_KEY = "study_plan_v1";
 
@@ -924,7 +932,7 @@ async function studySchedule() {
       <label>تاريخ الامتحان</label>
       <input id="sdate" type="date" min="${minDate}" value="${saved ? saved.exam_date : minDate}">
       <label>وقت المذاكرة في اليوم</label>
-      <select id="smins">${[30, 45, 60, 90, 120, 150, 180, 240].map((m) => `<option value="${m}"${saved && saved.minutes === m ? " selected" : ""}>${m >= 60 ? (m / 60) + " ساعة" : m + " دقيقة"}</option>`).join("")}</select>
+      <select id="smins">${[30, 45, 60, 90, 120, 150, 180, 240].map((m) => `<option value="${m}"${saved && saved.minutes === m ? " selected" : ""}>${m >= 60 ? arHours(m / 60) : m + " دقيقة"}</option>`).join("")}</select>
       <p><button id="sgo">اعمل الخطة</button> <button class="sec" id="sbk">رجوع</button></p></div>`);
     if (saved) { const sc = document.getElementById("scourse"); if (sc) sc.value = String(saved.course_id); }
     document.getElementById("sbk").onclick = () => go("profile");
@@ -955,9 +963,9 @@ async function studySchedule() {
     }).join("");
     shell(`<h2>🗓️ جدول المذاكرة</h2>
       <div class="card"><h3>${esc(p.course_title)}</h3>
-        <p>باقي <strong>${arDays(r.days)}</strong> على الامتحان · ${p.minutes >= 60 ? (p.minutes / 60) + " ساعة" : p.minutes + " دقيقة"} في اليوم</p>
-        <p class="muted">فاضل ${arLectures(r.lect)} و${arQuestions(r.qs)}. الخطة كلها حوالي ${Math.round(r.built.totalMin / 60)} ساعة.</p>
-        ${r.built.tight ? `<p class="bad">الوقت ضيق: محتاج ${Math.ceil(r.built.needPerDay / 6) / 10} ساعة في اليوم عشان تخلص قبل الامتحان.</p>` : ""}
+        <p>باقي <strong>${arDays(r.days)}</strong> على الامتحان · ${p.minutes >= 60 ? arHours(p.minutes / 60) : p.minutes + " دقيقة"} في اليوم</p>
+        <p class="muted">فاضل ${arLectures(r.lect)} و${arQuestions(r.qs)}. الخطة كلها حوالي ${arHours(Math.round(r.built.totalMin / 60))}.</p>
+        ${r.built.tight ? `<p class="bad">الوقت ضيق: محتاج ${arHours(Math.ceil(r.built.needPerDay / 6) / 10)} في اليوم عشان تخلص قبل الامتحان.</p>` : ""}
       </div>
       <div class="card"><h3>يوم بيوم</h3>${rows || "<p>مفيش حاجة فاضلة، خلصت كل حاجة 🎉</p>"}</div>
       <p><button id="sdl">📥 نزّل الجدول</button></p>
