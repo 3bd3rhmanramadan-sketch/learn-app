@@ -98,8 +98,12 @@ function shell(inner) {
   const p = state.profile;
   const tabs = [["home", "الرئيسية"], ["courses", "الكورسات"], ["profile", "ملفي"], ["mistakes", "بنك الأخطاء"], ["board", "المتصدرين"]];
   if (isAdmin()) tabs.push(["admin", "إدارة"]);
-  render(`<header><strong dir="ltr">SAT Academy</strong>
-    <nav><button id="theme" class="sec" data-themebtn title="الوضع الليلي / النهاري">${themeIcon()}</button> <button id="out" class="sec">تسجيل خروج</button></nav></header>
+  const into = p ? p.points % 100 : 0;
+  const hd = p ? `<div class="hd-id"><div class="hd-hello">أهلاً<b>${esc(p.name)}</b></div>
+      <div class="ringwrap"><div class="ring" style="--p:${into}%"><b>${level(p.points)}</b></div><span>مستواك</span></div></div>
+    <div class="hd-stats"><div><b>${p.points}</b><span>نقطة</span></div><div><b>${level(p.points)}</b><span>مستوى</span></div><div><b>${100 - into}</b><span>للمستوى الجاي</span></div></div>` : "";
+  render(`<header><div class="hd-top"><strong dir="ltr">SAT Academy</strong>
+    <nav><button id="theme" class="sec" data-themebtn title="الوضع الليلي / النهاري">${themeIcon()}</button> <button id="out" class="sec">تسجيل خروج</button></nav></div>${hd}</header>
     <main>${msgHtml()}${inner}</main>
     <div class="tabs">${tabs.map(([k, l]) => `<div class="t${state.tab === k || (k === "courses" && ["videos", "exams", "books"].includes(state.tab)) ? " on" : ""}" data-tab="${k}" role="button"><i><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${TAB_ICONS[k] || ""}</svg></i>${l}</div>`).join("")}</div>`);
   document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => go(b.dataset.tab));
@@ -112,11 +116,17 @@ function shell(inner) {
 async function go(tab) { stopTrackers(); state.tab = tab; await loadProfile(); (views[tab] || views.home)(); }
 
 function authView() {
-  render(`<main><div class="card">${CAP_ART}<h2 style="text-align:center">تسجيل الدخول</h2>${msgHtml()}
-    <div id="nameRow" style="display:none"><label>الاسم</label><input id="name"></div>
-    <label>الإيميل</label><input id="email" type="email" dir="ltr">
-    <label>كلمة السر (٦ حروف على الأقل)</label><input id="pw" type="password" dir="ltr">
-    <button id="login">دخول</button> <button id="signup" class="sec">حساب جديد</button></div></main><button class="sec theme-fab" id="themeA" data-themebtn>${themeIcon()}</button>`);
+  render(`<div class="authwrap">
+    <div class="authbrand">${CAP_ART}<h1>SAT Academy</h1><p>منصة تعليمية من إعداد عبدالرحمن رمضان</p></div>
+    <div class="card authcard">${msgHtml()}<h2>تسجيل الدخول</h2>
+      <div id="nameRow" style="display:none"><label>الاسم</label><input id="name"></div>
+      <label>الإيميل</label><input id="email" type="email" dir="ltr" placeholder="name@example.com">
+      <label>كلمة السر (٦ حروف على الأقل)</label><input id="pw" type="password" dir="ltr" placeholder="••••••">
+      <button id="login" style="width:100%">دخول</button>
+      <button id="signup" class="sec" style="width:100%;margin-top:8px">حساب جديد</button>
+    </div>
+    <p class="authfoot">محاضرات وملفات وامتحانات بتصحيح، وبنك أخطاء ومتصدرين.</p>
+  </div><button class="sec theme-fab" id="themeA" data-themebtn>${themeIcon()}</button>`);
   bindTheme(document.getElementById("themeA"));
   const val = (id) => document.getElementById(id).value.trim();
   document.getElementById("login").onclick = async () => {
@@ -250,7 +260,11 @@ const views = {
       ${(anns || []).map((a) => `<div class="card" style="border-right:4px solid var(--accent)"><strong>📢 إعلان</strong><p style="white-space:pre-wrap">${esc(a.body)}</p><p class="muted">${new Date(a.created_at).toLocaleDateString("ar-EG")}</p></div>`).join("")}
       <div class="card"><div class="hero-strip"></div><h2 style="display:flex;align-items:center;gap:10px">${avatarHtml(p.avatar_url, p.name, 44)} <span>أهلاً ${esc(p.name)}</span></h2>
       ${p.name === "طالب" ? `<p class="muted">اسمك لسه "طالب". <button class="sec" data-sub="profile">اكتب اسمك</button></p>` : ""}
-      <p>المستوى <strong>${level(p.points)}</strong> · النقاط <strong>${p.points}</strong></p>
+      <div class="statrow">
+        <div class="hot"><b>${p.points}</b><span>نقطة</span></div>
+        <div><b>${level(p.points)}</b><span>مستوى</span></div>
+        <div><b>${100 - into}</b><span>للمستوى الجاي</span></div>
+      </div>
       <div class="bar"><div style="width:${into}%"></div></div>
       <p><button class="sec" data-tab="profile">ملفي وتقييمي</button></p><p class="muted">باقي ${100 - into} نقطة للمستوى الجاي. المحاضرة بتديك نقاطها مرة واحدة، والامتحان بيديك ٥ نقاط لكل إجابة صح (أحسن نتيجة بس).</p></div>`);
   },
@@ -280,7 +294,11 @@ const views = {
     const into = p.points % 100;
     shell(`<h2>ملفي</h2>
       <div class="card"><h3>${esc(p.name)}</h3>
-        <p>المستوى <strong>${level(p.points)}</strong> · النقاط <strong>${p.points}</strong>${rank ? ` · ترتيبك <strong>${rank}</strong> من ${(rk || []).length}` : ""}</p>
+        <div class="statrow">
+          <div class="hot"><b>${p.points}</b><span>نقطة</span></div>
+          <div><b>${level(p.points)}</b><span>مستوى</span></div>
+          ${rank ? `<div><b>${rank}</b><span>ترتيبك من ${(rk || []).length}</span></div>` : `<div><b>${100 - into}</b><span>للمستوى الجاي</span></div>`}
+        </div>
         <div class="bar"><div style="width:${into}%"></div></div><p class="muted">باقي ${100 - into} نقطة للمستوى الجاي</p></div>
       <div class="card" id="tgcard"><h3>🔔 إشعارات تليجرام</h3><div id="tgbox"><p class="muted">بتحمّل...</p></div></div>
       <div class="card"><h3>🗓️ جدول المذاكرة</h3><div id="schedbox"><p class="muted">بتحمّل...</p></div></div>
@@ -358,10 +376,11 @@ const views = {
       const dn = v.filter((x) => doneSet.has(x.id)).length;
       const pct = v.length ? Math.round((100 * dn) / v.length) : 0;
       const finished = v.length > 0 && dn === v.length;
-      return `<div class="card"><h3>📚 ${esc(c.title)}</h3>${c.description ? `<p class="muted">${esc(c.description)}</p>` : ""}
-        <p class="muted">${v.length} محاضرة · ${b.length} ملف · ${e.length} امتحان</p>
+      return `<div class="card"><div class="crow"><div class="tile">📚</div><div class="cbody">
+        <h3>${esc(c.title)}</h3>${c.description ? `<p class="muted">${esc(c.description)}</p>` : ""}
+        <div class="chips"><span class="chip">${v.length} محاضرة</span><span class="chip">${b.length} ملف</span><span class="chip">${e.length} امتحان</span></div>
         <div class="bar"><div style="width:${pct}%"></div></div><p class="muted">اكتملت ${dn} من ${v.length} محاضرة${finished ? " · 🎓 خلصت المادة" : ""}</p>
-        <button data-course="${c.id}" data-ctitle="${esc(c.title)}">فتح الكورس</button>${finished ? ` <button class="sec" data-cert="${esc(c.title)}">🎓 شهادتك</button>` : ""}</div>`;
+        <button data-course="${c.id}" data-ctitle="${esc(c.title)}">فتح الكورس</button>${finished ? ` <button class="sec" data-cert="${esc(c.title)}">🎓 شهادتك</button>` : ""}</div></div></div>`;
     };
     shell(`<h2>الكورسات</h2>` + (list.map(card).join("") || "<p>مفيش كورسات لسه.</p>"));
     document.querySelectorAll("[data-course]").forEach((b) => b.onclick = () => {
