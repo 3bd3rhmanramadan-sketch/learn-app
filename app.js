@@ -422,7 +422,7 @@ const views = {
     const groups = {};
     rows.forEach((r) => { (groups[r.exam_title] = groups[r.exam_title] || []).push(r); });
     shell(`<h2>بنك الأخطاء</h2>
-      ${rows.length ? `<div class="card"><p><strong>${rows.length} سؤال</strong> لسه محتاجين مراجعة.</p>
+      ${rows.length ? `<div class="card"><p class="bestnum"><b>${rows.length}</b><span>سؤال لسه محتاجين مراجعة</span></p>
       <button id="qz">🎯 اختبرني في غلطاتي (${rows.length})</button>
       <p class="muted" style="margin-top:8px">الأسئلة اللي آخر مرة جاوبت عليها غلط. جاوب صح في الاختبار السريع أو في محاولة جديدة ويتشال من هنا.</p></div>` : ""}` +
       (rows.length ? Object.entries(groups).map(([t, rs]) => `<h3>${esc(t)} (${rs.length})</h3>` + rs.map((r) => `<div class="card"><p><strong>${esc(r.q)}</strong></p>
@@ -434,15 +434,15 @@ const views = {
   },
   async books() {
     const { data } = await byCourse(sb.from("books").select("*")).order("id");
-    shell(courseBar("books") + `<h2>الملفات (مذكرات وكتب)</h2>` + ((data || []).map((b) => `<div class="card"><a href="${esc(safeUrl(b.url))}" target="_blank" rel="noopener">${esc(b.title)}</a></div>`).join("") || "<p>مفيش كتب لسه.</p>"));
+    shell(courseBar("books") + `<h2>الملفات (مذكرات وكتب)</h2>` + ((data || []).map((b) => `<div class="card"><a class="rowlink" href="${esc(safeUrl(b.url))}" target="_blank" rel="noopener"><span class="tile">📄</span><span>${esc(b.title)}</span><span class="ar">↗</span></a></div>`).join("") || "<p>مفيش كتب لسه.</p>"));
   },
   async board() {
     let { data } = await sb.rpc("leaderboard_av");
     if (!data) ({ data } = await sb.rpc("leaderboard"));
     const wk = await sb.rpc("leaderboard_week");
     const weekRows = !wk.error && Array.isArray(wk.data) ? wk.data : null;
-    const row = (r, i) => `<p style="display:flex;align-items:center;gap:8px;margin:6px 0"><span style="min-width:26px;text-align:center">${["🥇","🥈","🥉"][i] || (i + 1) + "."}</span>${avatarHtml(r.avatar_url, r.name, 32)}<span>${esc(r.name)} · مستوى ${level(r.points)} · ${r.points} نقطة</span></p>`;
-    const list = (rows, empty) => `<div class="card">${(rows || []).map(row).join("") || empty}</div>`;
+    const row = (r, i) => `<div class="lb-row${i < 3 ? " top" : ""}"><span class="lb-rank">${["🥇","🥈","🥉"][i] || (i + 1)}</span>${avatarHtml(r.avatar_url, r.name, 34)}<span class="lb-name">${esc(r.name)}<span>مستوى ${level(r.points)}</span></span><span class="lb-pts"><b>${r.points}</b><span>نقطة</span></span></div>`;
+    const list = (rows, empty) => `<div class="card lb">${(rows || []).map(row).join("") || empty}</div>`;
     const show = (mode) => {
       const head = weekRows ? `<p style="display:flex;gap:8px"><button id="bwk" class="${mode === "week" ? "" : "sec"}">الأسبوع ده</button><button id="ball" class="${mode === "all" ? "" : "sec"}">الكل</button></p>` : "";
       shell(`<h2>المتصدرين</h2>` + head + (mode === "week"
@@ -468,12 +468,12 @@ const views = {
     });
     shell(courseBar("exams") + `<h2>الامتحانات</h2>` + ((ex || []).map((e) => {
       const max = e.max_attempts ?? 4, rest = Math.max(max - (used[e.id] || 0), 0);
-      return `<div class="card"><h3>${esc(e.title)}</h3>
-      ${best[e.id] ? `<p class="muted">أحسن نتيجة: ${best[e.id].score}/${best[e.id].total}</p>` : ""}
-      <p class="muted">عدد الأسئلة: ${cnt[e.id] ?? 0}${e.duration_min ? ` · المدة: ${e.duration_min} دقيقة` : cnt[e.id] ? ` · المدة: ${Math.max(5, Math.ceil(cnt[e.id] * 1.2))} دقيقة` : ""}</p>
-      <p class="muted">المحاولات المتبقية: ${rest} من ${max}</p>
-      ${open[e.id] ? `<p class="muted">عندك امتحان متوقف (باقي ${Math.ceil(open[e.id].remaining_secs / 60)} دقيقة، ولو مفيش استكمال متبقي هيتسلم)</p><button data-resume="${open[e.id].id}" data-exam-id="${e.id}">استكمال</button>` : rest > 0 ? `<button data-exam="${e.id}">ابدأ</button>` : `<span class="bad">خلصت محاولاتك</span>`}
-      ${last[e.id] ? ` <button class="sec" data-review="${last[e.id].id}">مراجعة آخر محاولة</button>` : ""}</div>`;
+      const mins = e.duration_min || (cnt[e.id] ? Math.max(5, Math.ceil(cnt[e.id] * 1.2)) : 0);
+      return `<div class="card"><div class="crow"><div class="tile">🧪</div><div class="cbody"><h3>${esc(e.title)}</h3>
+      ${best[e.id] ? `<p class="bestnum"><b>${best[e.id].score}</b><span>من ${best[e.id].total} · أحسن نتيجة</span></p>` : ""}
+      <div class="chips"><span class="chip">${cnt[e.id] ?? 0} سؤال</span>${mins ? `<span class="chip">${mins} دقيقة</span>` : ""}<span class="chip">${rest} من ${max} محاولة</span></div>
+      ${open[e.id] ? `<p class="muted" style="margin:10px 0 6px">عندك امتحان متوقف (باقي ${Math.ceil(open[e.id].remaining_secs / 60)} دقيقة، ولو مفيش استكمال متبقي هيتسلم)</p><button data-resume="${open[e.id].id}" data-exam-id="${e.id}">استكمال</button>` : rest > 0 ? `<p style="margin:10px 0 6px"><button data-exam="${e.id}">ابدأ</button></p>` : `<p class="bad" style="margin:10px 0 6px">خلصت محاولاتك</p>`}
+      ${last[e.id] ? `<button class="sec" data-review="${last[e.id].id}">مراجعة آخر محاولة</button>` : ""}</div></div></div>`;
     }).join("") || "<p>مفيش امتحانات لسه.</p>"));
     document.querySelectorAll("[data-exam]").forEach((b) => b.onclick = () => examIntro(Number(b.dataset.exam)));
     document.querySelectorAll("[data-resume]").forEach((b) => b.onclick = () => takeExam(Number(b.dataset.examId), Number(b.dataset.resume)));
@@ -604,10 +604,11 @@ async function examIntro(id) {
     sb.rpc("exam_counts")]);
   const nq = (cn || []).find((c) => c.exam_id === id)?.n ?? 0;
   const mins = e?.duration_min ?? Math.max(5, Math.ceil(nq * 1.2));
-  shell(`<div class="card"><h2>${esc(e?.title || "الامتحان")}</h2>
-    <p>عدد الأسئلة: <strong>${nq}</strong> · المدة: <strong>${mins}</strong> دقيقة. لما الوقت يخلص الامتحان بيتسلم لوحده.</p>
-    <p class="muted">لو خرجت من الصفحة أو جتلك مكالمة، الوقت بيقف وإجاباتك بتتحفظ. ارجع من قايمة الامتحانات واضغط "استكمال".</p>
-    <button id="go">ابدأ الامتحان</button> <button id="back" class="sec">رجوع</button></div>`);
+  shell(`<div class="card"><div class="crow"><div class="tile">🧪</div><div class="cbody"><h2 style="margin:2px 0 8px">${esc(e?.title || "الامتحان")}</h2>
+    <div class="chips"><span class="chip">${nq} سؤال</span><span class="chip">${mins} دقيقة</span></div></div></div>
+    <p class="muted">لما الوقت يخلص الامتحان بيتسلم لوحده. لو خرجت من الصفحة أو جتلك مكالمة، الوقت بيقف وإجاباتك بتتحفظ. ارجع من قايمة الامتحانات واضغط "استكمال".</p>
+    <button id="go" style="width:100%">ابدأ الامتحان</button>
+    <p style="margin-top:8px"><button id="back" class="sec" style="width:100%">رجوع</button></p></div>`);
   document.getElementById("go").onclick = () => takeExam(id);
   document.getElementById("back").onclick = () => go("exams");
 }
@@ -634,17 +635,18 @@ async function takeExam(id, resumeId) {
   }
   const { data: qs, error: e1 } = await sb.rpc("get_exam_questions", { p_attempt: st.attempt_id });
   if (e1 || !qs?.length) { flash("حصل خطأ في تحميل الأسئلة"); return go("exams"); }
-  render(`<main style="padding-bottom:130px"><h2>الامتحان</h2>` + qs.map((q, i) => `<div class="card" data-q="${q.id}"${i ? ' style="display:none"' : ""}><p><strong>${i + 1}. ${esc(q.q)}</strong></p>
-    ${q.options.map((o, j) => `<label class="opt"><input type="radio" name="q${i}" value="${j}">${esc(o)}</label>`).join("")}<button type="button" class="sec" data-flag="${i}">🚩 علّم للمراجعة</button></div>`).join("") + `<button id="sub">تسليم</button></main>`);
+  render(`<main class="exmain"><h2>الامتحان</h2>` + qs.map((q, i) => `<div class="card" data-q="${q.id}"${i ? ' style="display:none"' : ""}><span class="qnum">سؤال ${i + 1} من ${qs.length}</span><p class="qtext">${esc(q.q)}</p>
+    ${q.options.map((o, j) => `<label class="opt"><input type="radio" name="q${i}" value="${j}">${esc(o)}</label>`).join("")}<button type="button" class="sec" data-flag="${i}">🚩 علّم للمراجعة</button></div>`).join("") + `<p style="margin:16px 0 8px"><button id="sub" style="width:100%">تسليم</button></p></main>`);
   let endAt = Date.now() + st.seconds * 1000;
   let finished = false, paused = false, resLeft = st.resumes_left ?? 0;
   const bar = document.createElement("div");
-  bar.style.cssText = "position:fixed;top:8px;left:8px;background:#c2410c;color:#fff;padding:6px 12px;border-radius:8px;font-weight:bold;z-index:9";
+  bar.className = "exbar";
   document.body.appendChild(bar);
   const fmt = (left) => String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0");
   const tickFn = () => {
     const left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
     bar.textContent = "⏱ " + fmt(left);
+    bar.classList.toggle("low", left <= 60);
     if (left <= 0) finish("timeout");
   };
   let tick = setInterval(tickFn, 500);
@@ -690,17 +692,16 @@ async function takeExam(id, resumeId) {
   const cards = $app.querySelectorAll("[data-q]");
   const subBtn = document.getElementById("sub");
   const nav = document.createElement("div");
-  nav.style.cssText = "position:fixed;bottom:0;left:0;right:0;background:#1e2733;padding:6px;z-index:8";
+  nav.className = "exnav";
   document.body.appendChild(nav);
   const isAns = (i) => !!document.querySelector(`input[name=q${i}]:checked`);
   const show = (i) => { cur = Math.max(0, Math.min(qs.length - 1, i)); cards.forEach((c, k) => { c.style.display = k === cur ? "" : "none"; }); subBtn.style.display = cur === qs.length - 1 ? "" : "none"; refresh(); window.scrollTo(0, 0); };
   function refresh() {
-    const bs = "padding:8px 14px;border-radius:8px;border:0;color:#fff;font-weight:bold;";
-    nav.innerHTML = `<div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:6px;direction:rtl">
-      <button type="button" id="nvn" style="${bs}background:${cur === qs.length - 1 ? "#4b5563" : "#2f6fed"}">التالي →</button>
-      <span style="color:#fff;align-self:center;direction:ltr;unicode-bidi:isolate">${cur + 1} / ${qs.length}</span>
-      <button type="button" id="nvp" style="${bs}background:${cur === 0 ? "#4b5563" : "#2f6fed"}">← السابق</button></div>
-      <div id="nvs" style="display:flex;gap:4px;overflow-x:auto;direction:ltr;padding-bottom:2px">${qs.map((_, i) => `<button type="button" data-go="${i}" style="flex:0 0 auto;min-width:36px;padding:5px 6px;border-radius:6px;color:#fff;border:${i === cur ? "2px solid #fff" : "2px solid transparent"};background:${flagged.has(i) ? "#f59e0b" : isAns(i) ? "#16a34a" : "#6b7280"}">${flagged.has(i) ? "🚩" : ""}${i + 1}</button>`).join("")}</div>`;
+    nav.innerHTML = `<div class="exnav-row">
+      <button type="button" id="nvn"${cur === qs.length - 1 ? " disabled" : ""}>التالي →</button>
+      <span class="pos">${cur + 1} / ${qs.length}</span>
+      <button type="button" id="nvp"${cur === 0 ? " disabled" : ""}>← السابق</button></div>
+      <div class="exdots">${qs.map((_, i) => `<button type="button" data-go="${i}" class="${flagged.has(i) ? "flag" : isAns(i) ? "ans" : ""}${i === cur ? " cur" : ""}">${flagged.has(i) ? "🚩" : ""}${i + 1}</button>`).join("")}</div>`;
     document.getElementById("nvp").onclick = () => show(cur - 1);
     document.getElementById("nvn").onclick = () => show(cur + 1);
     nav.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => show(Number(b.dataset.go)));
@@ -754,7 +755,7 @@ async function showReview(attemptId, info) {
   state.tab = "exams";
   shell(`<div class="card"><h2>النتيجة</h2>
     ${info?.why ? `<p class="bad">${esc(info.why)}</p>` : ""}
-    <p style="font-size:1.4em"><strong>${score} / ${total}</strong> · <strong>${pct}%</strong></p>
+    <div class="score"><b>${score}</b><span>من ${total} · ${pct}%</span></div>
     <div class="bar"><div style="width:${pct}%"></div></div>
     <p class="muted">حليت ${answered} سؤال من ${total}.${info?.gained ? ` · +${info.gained} نقطة` : ""}${info && info.attempts_left !== undefined ? ` · المحاولات المتبقية ${info.attempts_left}` : ""}</p>
     ${topics.length ? `<p><strong>المواضيع اللي محتاج تراجعها:</strong></p><ul>${topics.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p class="ok">ممتاز! مفيش أخطاء.</p>`}
@@ -965,7 +966,7 @@ async function studySchedule() {
       const items = [];
       if (row.lectures > 0) items.push(arLectures(row.lectures));
       if (row.questions > 0) items.push(arQuestions(row.questions));
-      return `<p style="display:flex;gap:8px;margin:8px 0"><span class="muted" style="min-width:120px">${esc(label)}</span><span>${items.length ? items.join(" + ") : "مراجعة خفيفة"}</span></p>`;
+      return `<div class="planrow"><span>${esc(label)}</span><b>${items.length ? items.join(" + ") : "مراجعة خفيفة"}</b></div>`;
     }).join("");
     shell(`<h2>🗓️ جدول المذاكرة</h2>
       <div class="card"><h3>${esc(p.course_title)}</h3>

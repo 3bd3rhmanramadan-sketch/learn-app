@@ -393,3 +393,72 @@ summary{cursor:pointer;font-weight:700;font-size:13px}
 .authcard{padding:20px 18px}
 .authcard h2{font-size:18px;text-align:center;margin:0 0 14px}
 .authfoot{text-align:center;font-size:11.5px;color:var(--muted);font-weight:600;margin-top:14px;line-height:1.7}
+
+/* ===== المتصدرين ===== */
+.lb{padding:4px 16px}
+.lb-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border-soft)}
+.lb-row:last-child{border-bottom:0}
+.lb-rank{width:22px;flex:0 0 22px;text-align:center;font-size:12.5px;font-weight:900;color:var(--muted)}
+.lb-row.top .lb-rank{font-size:18px}
+.lb-name{flex:1;min-width:0;font-size:13.5px;font-weight:800;line-height:1.35;letter-spacing:-.2px}
+.lb-name span{display:block;font-size:10.5px;font-weight:600;color:var(--muted)}
+.lb-pts{text-align:center;min-width:50px;flex:0 0 auto}
+.lb-pts b{display:block;font-size:19px;font-weight:900;letter-spacing:-.8px;line-height:1.15}
+.lb-pts span{font-size:9px;font-weight:700;color:var(--muted)}
+.lb-row.top .lb-pts{background:var(--accent);color:var(--accent-text);border-radius:14px;padding:4px 8px}
+.lb-row.top .lb-pts span{color:var(--accent-text);opacity:.75}
+
+/* ===== أرقام صغيرة بارزة (أحسن نتيجة / عدد الأسئلة) ===== */
+.bestnum{display:flex;align-items:baseline;gap:7px;margin:7px 0 2px}
+.bestnum b{font-size:23px;font-weight:900;letter-spacing:-1px;line-height:1.1}
+.bestnum span{font-size:11px;font-weight:700;color:var(--muted)}
+
+/* ===== صف رابط (الملفات) ===== */
+.rowlink{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--text);font-weight:700;font-size:13.5px}
+.rowlink .ar{margin-inline-start:auto;color:var(--muted);font-weight:900}
+
+/* ===== شاشة الامتحان ===== */
+.exmain{padding-top:58px;padding-bottom:150px}
+.exbar{
+  position:fixed;top:10px;left:10px;z-index:9;
+  background:var(--header-a);color:#fff;
+  padding:7px 14px;border-radius:99px;
+  font-weight:900;font-size:13.5px;letter-spacing:.6px;
+  direction:ltr;box-shadow:0 6px 18px rgba(16,24,40,.28);
+}
+.exbar.low{background:var(--bad)}
+.qnum{
+  display:inline-block;font-size:10px;font-weight:800;color:var(--muted);
+  background:var(--surface-2);border-radius:99px;padding:3px 10px;margin-bottom:9px;
+}
+.qtext{font-size:15px;font-weight:800;line-height:1.6;margin:0 0 10px;letter-spacing:-.2px}
+.exnav{
+  position:fixed;bottom:0;left:0;right:0;z-index:8;
+  background:var(--surface);border-top:1px solid var(--border);
+  padding:8px 12px 10px;box-shadow:0 -8px 24px rgba(16,24,40,.10);
+}
+.exnav-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;direction:rtl}
+.exnav-row .pos{font-size:11.5px;font-weight:800;color:var(--muted);direction:ltr}
+.exnav button{border-radius:12px;padding:8px 14px;font-size:12.5px}
+.exnav button[disabled]{background:var(--surface-2);color:var(--muted);box-shadow:none;filter:none}
+.exdots{display:flex;gap:5px;overflow-x:auto;direction:ltr;padding-bottom:2px}
+.exdots button{
+  flex:0 0 auto;min-width:32px;padding:5px 6px;border-radius:9px;
+  font-size:11.5px;font-weight:800;
+  background:var(--surface-2);color:var(--muted);box-shadow:none;
+  border:2px solid transparent;
+}
+.exdots button.ans{background:var(--ok);color:#fff}
+.exdots button.flag{background:var(--accent);color:var(--accent-text)}
+.exdots button.cur{border-color:var(--header-a)}
+
+/* ===== النتيجة ===== */
+.score{display:flex;align-items:baseline;gap:8px;margin:8px 0 2px}
+.score b{font-size:40px;font-weight:900;letter-spacing:-2px;line-height:1}
+.score span{font-size:13px;font-weight:700;color:var(--muted)}
+
+/* ===== جدول المذاكرة ===== */
+.planrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--border-soft);font-size:13px}
+.planrow:last-child{border-bottom:0}
+.planrow span{color:var(--muted);font-weight:700;font-size:11.5px}
+.planrow b{font-weight:800}
