@@ -102,8 +102,8 @@ function shell(inner) {
   const hd = p ? `<div class="hd-id"><div class="hd-hello">أهلاً<b>${esc(p.name)}</b></div>
       <div class="ringwrap"><div class="ring" style="--p:${into}%"><b>${level(p.points)}</b></div><span>مستواك</span></div></div>
     <div class="hd-stats"><div><b>${p.points}</b><span>نقطة</span></div><div><b>${level(p.points)}</b><span>مستوى</span></div><div><b>${100 - into}</b><span>للمستوى الجاي</span></div></div>` : "";
-  render(`<header><div class="hd-top"><strong dir="ltr">SAT Academy</strong>
-    <nav><button id="theme" class="sec" data-themebtn title="الوضع الليلي / النهاري">${themeIcon()}</button> <button id="out" class="sec">تسجيل خروج</button></nav></div>${hd}</header>
+  render(`<header><div class="hd-inner"><div class="hd-top"><strong dir="ltr">SAT Academy</strong>
+    <nav><button id="theme" class="sec" data-themebtn title="الوضع الليلي / النهاري">${themeIcon()}</button> <button id="out" class="sec">تسجيل خروج</button></nav></div>${hd}</div></header>
     <main>${msgHtml()}${inner}</main>
     <div class="tabs">${tabs.map(([k, l]) => `<div class="t${state.tab === k || (k === "courses" && ["videos", "exams", "books"].includes(state.tab)) ? " on" : ""}" data-tab="${k}" role="button"><i><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${TAB_ICONS[k] || ""}</svg></i>${l}</div>`).join("")}</div>`);
   document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => go(b.dataset.tab));

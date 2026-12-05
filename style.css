@@ -226,6 +226,7 @@ header{
   border-radius:0 0 26px 26px;
   position:relative;
 }
+.hd-inner{max-width:860px;margin:0 auto}
 header .hd-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
 header strong{font-size:14px;font-weight:900;letter-spacing:.3px}
 header nav{display:flex;gap:6px;flex-wrap:wrap}
@@ -243,9 +244,9 @@ header nav button.sec{background:rgba(255,255,255,.14);color:var(--header-text)}
 header .hd-id{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px}
 header .hd-hello{font-size:11.5px;color:rgba(255,255,255,.72);font-weight:600}
 header .hd-hello b{display:block;font-size:21px;color:var(--header-text);font-weight:900;letter-spacing:-.3px;margin-top:2px}
-header .hd-stats{display:flex;gap:8px;margin-top:14px}
+header .hd-stats{display:flex;gap:8px;margin-top:14px;max-width:520px}
 header .hd-stats div{
-  flex:1;
+  flex:1;min-width:0;
   background:rgba(255,255,255,.10);
   border:1px solid rgba(255,255,255,.16);
   border-radius:14px;
