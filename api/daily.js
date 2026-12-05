@@ -57,11 +57,12 @@ function lessonsFor(dayIndex) {
   return out;
 }
 
-function cairoToday() {
+function cairoNow() {
   const now = new Date();
   const local = new Date(now.toLocaleString("en-US", { timeZone: "Africa/Cairo" }));
   return {
     day: local.getDay(),
+    hour: local.getHours(),
     label: local.toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long" }),
   };
 }
@@ -151,7 +152,7 @@ module.exports = async (req, res) => {
     return;
   }
 
-  const t = cairoToday();
+  const t = cairoNow();
   const dayOverride = url.searchParams.get("day");
   const dayIndex = dayOverride !== null && dayOverride !== "" ? Number(dayOverride) : t.day;
   const lessons = lessonsFor(dayIndex);
@@ -161,6 +162,13 @@ module.exports = async (req, res) => {
   const planByChat = new Map();
   for (const r of planRows) {
     if (r && r.chat_id) planByChat.set(String(r.chat_id), r);
+  }
+
+  // الساعة 7:00 بتوقيت القاهرة بالظبط. الكرون بيضرب 4 و5 UTC، والفرق بينهم ساعة
+  // عشان التوقيت الصيفي (مصر UTC+2 شتاء وUTC+3 صيفا) — اللي بيوصل 7:00 هو اللي بيبعت.
+  if (!force && t.hour !== 7) {
+    res.status(200).json({ ok: true, skipped: "not 7:00 Cairo", cairo_hour: t.hour });
+    return;
   }
 
   const recips = asList(await rpc("bot_recipients", { p_secret: KEY }));
@@ -177,6 +185,7 @@ module.exports = async (req, res) => {
   if (preview) targets = [preview];
 
   const dry = url.searchParams.get("dry") === "1";
+  const force = url.searchParams.get("force") === "1" || dry || !!preview;
 
   let sent = 0;
   let last = "";
