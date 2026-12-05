@@ -348,10 +348,9 @@ const views = {
   async courses() {
     stopTrackers();
     state.course = null; state.courseTitle = "";
-    const [{ data: cs }, { data: vs }, { data: bs }, { data: es }, { data: done }, { data: at }] = await Promise.all([
+    const [{ data: cs }, { data: vs }, { data: bs }, { data: es }, { data: done }] = await Promise.all([
       sb.from("courses").select("*").order("sort").order("id"), sb.from("videos").select("id,course_id"), sb.from("books").select("id,course_id"),
-      sb.from("exams").select("id,course_id"), sb.from("completions").select("video_id"),
-      sb.from("attempts").select("exam_id,status").eq("user_id", state.profile.id)]);
+      sb.from("exams").select("id,course_id"), sb.from("completions").select("video_id")]);
     const doneSet = new Set((done || []).map((d) => d.video_id));
     const cnt = (arr, id) => (arr || []).filter((x) => (id === null ? x.course_id === null : x.course_id === id));
     const list = (cs || [])
@@ -362,8 +361,7 @@ const views = {
       const v = cnt(vs, cid), b = cnt(bs, cid), e = cnt(es, cid);
       const dn = v.filter((x) => doneSet.has(x.id)).length;
       const pct = v.length ? Math.round((100 * dn) / v.length) : 0;
-      const examsDone = e.length > 0 && e.every((x) => (at || []).some((a) => a.exam_id === x.id && a.status !== "in_progress"));
-      const finished = (v.length > 0 && dn === v.length) && (e.length === 0 || examsDone);
+      const finished = v.length > 0 && dn === v.length;
       return `<div class="card"><h3>📚 ${esc(c.title)}</h3>${c.description ? `<p class="muted">${esc(c.description)}</p>` : ""}
         <p class="muted">${v.length} محاضرة · ${b.length} ملف · ${e.length} امتحان</p>
         <div class="bar"><div style="width:${pct}%"></div></div><p class="muted">اكتملت ${dn} من ${v.length} محاضرة${finished ? " · 🎓 خلصت المادة" : ""}</p>
