@@ -260,11 +260,6 @@ const views = {
       ${(anns || []).map((a) => `<div class="card" style="border-right:4px solid var(--accent)"><strong>📢 إعلان</strong><p style="white-space:pre-wrap">${esc(a.body)}</p><p class="muted">${new Date(a.created_at).toLocaleDateString("ar-EG")}</p></div>`).join("")}
       <div class="card"><div class="hero-strip"></div><h2 style="display:flex;align-items:center;gap:10px">${avatarHtml(p.avatar_url, p.name, 44)} <span>أهلاً ${esc(p.name)}</span></h2>
       ${p.name === "طالب" ? `<p class="muted">اسمك لسه "طالب". <button class="sec" data-sub="profile">اكتب اسمك</button></p>` : ""}
-      <div class="statrow">
-        <div class="hot"><b>${p.points}</b><span>نقطة</span></div>
-        <div><b>${level(p.points)}</b><span>مستوى</span></div>
-        <div><b>${100 - into}</b><span>للمستوى الجاي</span></div>
-      </div>
       <div class="bar"><div style="width:${into}%"></div></div>
       <p><button class="sec" data-tab="profile">ملفي وتقييمي</button></p><p class="muted">باقي ${100 - into} نقطة للمستوى الجاي. المحاضرة بتديك نقاطها مرة واحدة، والامتحان بيديك ٥ نقاط لكل إجابة صح (أحسن نتيجة بس).</p></div>`);
   },
