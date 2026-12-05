@@ -348,9 +348,10 @@ const views = {
   async courses() {
     stopTrackers();
     state.course = null; state.courseTitle = "";
-    const [{ data: cs }, { data: vs }, { data: bs }, { data: es }, { data: done }] = await Promise.all([
+    const [{ data: cs }, { data: vs }, { data: bs }, { data: es }, { data: done }, { data: at }] = await Promise.all([
       sb.from("courses").select("*").order("sort").order("id"), sb.from("videos").select("id,course_id"), sb.from("books").select("id,course_id"),
-      sb.from("exams").select("id,course_id"), sb.from("completions").select("video_id")]);
+      sb.from("exams").select("id,course_id"), sb.from("completions").select("video_id"),
+      sb.from("attempts").select("exam_id,status").eq("user_id", state.profile.id)]);
     const doneSet = new Set((done || []).map((d) => d.video_id));
     const cnt = (arr, id) => (arr || []).filter((x) => (id === null ? x.course_id === null : x.course_id === id));
     const list = (cs || [])
@@ -361,10 +362,12 @@ const views = {
       const v = cnt(vs, cid), b = cnt(bs, cid), e = cnt(es, cid);
       const dn = v.filter((x) => doneSet.has(x.id)).length;
       const pct = v.length ? Math.round((100 * dn) / v.length) : 0;
+      const examsDone = e.length > 0 && e.every((x) => (at || []).some((a) => a.exam_id === x.id && a.status !== "in_progress"));
+      const finished = (v.length > 0 && dn === v.length) && (e.length === 0 || examsDone);
       return `<div class="card"><h3>📚 ${esc(c.title)}</h3>${c.description ? `<p class="muted">${esc(c.description)}</p>` : ""}
         <p class="muted">${v.length} محاضرة · ${b.length} ملف · ${e.length} امتحان</p>
-        <div class="bar"><div style="width:${pct}%"></div></div><p class="muted">اكتملت ${dn} من ${v.length} محاضرة</p>
-        <button data-course="${c.id}" data-ctitle="${esc(c.title)}">فتح الكورس</button></div>`;
+        <div class="bar"><div style="width:${pct}%"></div></div><p class="muted">اكتملت ${dn} من ${v.length} محاضرة${finished ? " · 🎓 خلصت المادة" : ""}</p>
+        <button data-course="${c.id}" data-ctitle="${esc(c.title)}">فتح الكورس</button>${finished ? ` <button class="sec" data-cert="${esc(c.title)}">🎓 شهادتك</button>` : ""}</div>`;
     };
     shell(`<h2>الكورسات</h2>` + (list.map(card).join("") || "<p>مفيش كورسات لسه.</p>"));
     document.querySelectorAll("[data-course]").forEach((b) => b.onclick = () => {
@@ -372,6 +375,7 @@ const views = {
       state.courseTitle = b.dataset.ctitle;
       go("videos");
     });
+    document.querySelectorAll("[data-cert]").forEach((b) => b.onclick = () => certificateView(b.dataset.cert));
   },
   async videos() {
     stopTrackers();
@@ -833,17 +837,84 @@ async function shareResultImage({ title, score, total, pct }) {
   g.fillStyle = "#e8ecf0"; g.font = F(30); g.fillText("حل امتحاناتك واعرف مستواك", W / 2, H - 78);
   const blob = await new Promise((res) => c.toBlob(res, "image/png"));
   if (!blob) throw new Error("تعذر تجهيز الصورة");
-  const file = new File([blob], "sat-academy-result.png", { type: "image/png" });
   const text = `${name} · ${title}: ${score}/${total} (${pct}%)\nhttps://sat-academy-eg.vercel.app/`;
+  await saveOrShare(blob, "sat-academy-result.png", text, "نتيجتي في SAT Academy");
+}
+
+async function saveOrShare(blob, filename, text, shareTitle) {
+  const file = new File([blob], filename, { type: "image/png" });
   let shared = false;
-  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text, title: "نتيجتي في SAT Academy" }); shared = true; } } catch (e) { if (e && e.name === "AbortError") return; }
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], text, title: shareTitle || "SAT Academy" });
+      shared = true;
+    }
+  } catch (e) { if (e && e.name === "AbortError") return; }
   if (shared) return;
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob); a.download = "sat-academy-result.png";
+  a.href = URL.createObjectURL(blob); a.download = filename;
   document.body.appendChild(a); a.click(); a.remove();
   let copied = false;
   try { await navigator.clipboard.writeText(text); copied = true; } catch (e) {}
-  alert(copied ? "نزلت الصورة على جهازك ونسخت النص. ارفع الصورة في واتساب والصق النص." : "نزلت الصورة على جهازك. ارفعها في واتساب.");
+  alert(copied ? "نزلت الصورة على جهازك ونسخت النص. ارفعها في واتساب والصق النص." : "نزلت الصورة على جهازك. ارفعها في واتساب.");
+}
+
+// ===== شهادة إتمام المادة =====
+function fitFont(g, text, maxWidth, startSize, weight, family) {
+  let size = startSize;
+  g.font = `${weight} ${size}px ${family}`;
+  while (g.measureText(text).width > maxWidth && size > 26) { size -= 4; g.font = `${weight} ${size}px ${family}`; }
+}
+
+function certificateCanvas(course, name) {
+  const W = 1240, H = 1754;
+  const FAM = '"Segoe UI", Tahoma, Arial, system-ui, sans-serif';
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  g.fillStyle = "#fdfaf3"; g.fillRect(0, 0, W, H);
+  g.strokeStyle = "#14243d"; g.lineWidth = 14; g.strokeRect(44, 44, W - 88, H - 88);
+  g.strokeStyle = "#e9a23b"; g.lineWidth = 4; g.strokeRect(72, 72, W - 144, H - 144);
+  g.textAlign = "center"; g.direction = "rtl";
+  g.fillStyle = "#14243d"; g.font = `bold 64px ${FAM}`; g.fillText("SAT Academy", W / 2, 270);
+  g.fillStyle = "#8a94a6"; g.font = `normal 32px ${FAM}`; g.fillText("منصة تعليمية", W / 2, 330);
+  g.fillStyle = "#e9a23b"; g.fillRect(W / 2 - 90, 392, 180, 6);
+  g.fillStyle = "#14243d"; g.font = `bold 84px ${FAM}`; g.fillText("شهادة إتمام", W / 2, 560);
+  g.fillStyle = "#4a5568"; g.font = `normal 40px ${FAM}`; g.fillText("تشهد المنصة أن الطالب", W / 2, 720);
+  fitFont(g, name, W - 260, 92, "bold", FAM);
+  g.fillStyle = "#14243d"; g.fillText(name, W / 2, 870);
+  g.font = `normal 40px ${FAM}`; g.fillStyle = "#4a5568"; g.fillText("قد أتم بنجاح مادة", W / 2, 980);
+  fitFont(g, course, W - 260, 76, "bold", FAM);
+  g.fillStyle = "#1d7a43"; g.fillText(course, W / 2, 1110);
+  g.fillStyle = "#8a94a6"; g.font = `normal 34px ${FAM}`; g.fillText(new Date().toLocaleDateString("ar-EG"), W / 2, 1270);
+  g.fillStyle = "#14243d"; g.font = `bold 36px ${FAM}`; g.fillText("من إعداد عبدالرحمن رمضان", W / 2, 1520);
+  g.fillStyle = "#8a94a6"; g.font = `normal 30px ${FAM}`; g.fillText("sat-academy-eg.vercel.app", W / 2, 1590);
+  return c;
+}
+
+function certificateView(course) {
+  const name = (state.profile && state.profile.name) || "طالب";
+  const c = certificateCanvas(course, name);
+  shell(`<h2>🎓 شهادة إتمام</h2><div class="card">
+    <div id="certprev"></div>
+    <p class="muted">شهادة ${esc(course)} باسم ${esc(name)}.</p>
+    <button id="certdl">تحميل الشهادة</button> <button id="certsh" class="sec">شارك</button> <button id="certbk" class="sec">رجوع</button></div>`);
+  const img = new Image();
+  img.src = c.toDataURL("image/png");
+  img.style.cssText = "width:100%;border-radius:8px;border:1px solid #dde3ea";
+  img.alt = "شهادة إتمام";
+  document.getElementById("certprev").appendChild(img);
+  const toBlob = () => new Promise((res) => c.toBlob(res, "image/png"));
+  document.getElementById("certdl").onclick = async () => {
+    const blob = await toBlob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "sat-academy-certificate.png";
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+  document.getElementById("certsh").onclick = async () => {
+    const blob = await toBlob();
+    await saveOrShare(blob, "sat-academy-certificate.png", `${name} أتم مادة ${course} على SAT Academy 🎓\nhttps://sat-academy-eg.vercel.app/`, "شهادتي في SAT Academy");
+  };
+  document.getElementById("certbk").onclick = () => go("courses");
 }
 
 async function start() {
