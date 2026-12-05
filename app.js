@@ -770,6 +770,57 @@ async function showReview(attemptId, info) {
 }
 
 // ===== اختبرني في غلطاتي =====
+function scheduleCanvas(p, r) {
+  const W = 1080;
+  const rows = r.built.rows || [];
+  const H = 470 + rows.length * 92 + 230;
+  const FAM = '"Segoe UI", Tahoma, Arial, system-ui, sans-serif';
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  g.fillStyle = "#fdfaf3"; g.fillRect(0, 0, W, H);
+  g.strokeStyle = "#14243d"; g.lineWidth = 12; g.strokeRect(34, 34, W - 68, H - 68);
+  g.strokeStyle = "#e9a23b"; g.lineWidth = 3; g.strokeRect(58, 58, W - 116, H - 116);
+  g.direction = "rtl"; g.textAlign = "right";
+  const X = W - 86;
+
+  g.fillStyle = "#14243d"; g.font = "bold 62px " + FAM; g.fillText("جدول المذاكرة", X, 170);
+  g.fillStyle = "#e9a23b"; g.fillRect(W - 86 - 150, 196, 150, 6);
+  fitFont(g, p.course_title || "", W - 200, 52, "bold", FAM);
+  g.fillStyle = "#1d7a43"; g.fillText(p.course_title || "", X, 268);
+  g.fillStyle = "#4a5568"; g.font = "normal 34px " + FAM;
+  const when = new Date(p.exam_date + "T00:00:00").toLocaleDateString("ar-EG", { day: "numeric", month: "long", year: "numeric" });
+  g.fillText("امتحانك: " + when, X, 322);
+  g.fillText("باقي " + r.days + " يوم · " + (p.minutes >= 60 ? (p.minutes / 60) + " ساعة" : p.minutes + " دقيقة") + " في اليوم", X, 372);
+  g.fillStyle = "#8a94a6"; g.font = "normal 28px " + FAM;
+  g.fillText("فاضل " + r.lect + " محاضرة و" + r.qs + " سؤال · الخطة كلها حوالي " + Math.round(r.built.totalMin / 60) + " ساعة", X, 418);
+
+  g.strokeStyle = "#dde3ea"; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(86, 448); g.lineTo(W - 86, 448); g.stroke();
+
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  rows.forEach((row, i) => {
+    const y = 508 + i * 92;
+    const d = new Date(start.getTime() + i * 86400000);
+    const label = i === 0 ? "النهاردة" : i === 1 ? "بكره" : d.toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long" });
+    const items = [];
+    if (row.lectures > 0) items.push(row.lectures + " محاضرة");
+    if (row.questions > 0) items.push(row.questions + " سؤال");
+    if (i % 2 === 0) { g.fillStyle = "rgba(20,36,61,.04)"; g.fillRect(86, y - 52, W - 172, 78); }
+    g.fillStyle = "#14243d"; g.font = "bold 34px " + FAM; g.fillText(label, X, y);
+    g.fillStyle = "#4a5568"; g.font = "normal 34px " + FAM; g.textAlign = "left";
+    g.fillText(items.length ? items.join(" + ") : "مراجعة خفيفة", 86, y);
+    g.textAlign = "right";
+  });
+
+  const fy = H - 130;
+  g.strokeStyle = "#dde3ea"; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(86, fy - 46); g.lineTo(W - 86, fy - 46); g.stroke();
+  g.fillStyle = "#14243d"; g.font = "bold 32px " + FAM; g.fillText("من إعداد عبدالرحمن رمضان", X, fy);
+  g.fillStyle = "#8a94a6"; g.font = "normal 28px " + FAM; g.fillText("sat-academy-eg.vercel.app", X, fy + 46);
+  return c;
+}
+
 const SCHED_KEY = "study_plan_v1";
 
 function getPlan() {
@@ -897,7 +948,15 @@ async function studySchedule() {
         ${r.built.tight ? `<p class="bad">الوقت ضيق: محتاج ${Math.ceil(r.built.needPerDay / 6) / 10} ساعة في اليوم عشان تخلص قبل الامتحان.</p>` : ""}
       </div>
       <div class="card"><h3>يوم بيوم</h3>${rows || "<p>مفيش حاجة فاضلة، خلصت كل حاجة 🎉</p>"}</div>
-      <p><button id="sedit">تعديل الخطة</button> <button class="sec" id="sbk">رجوع</button></p>`);
+      <p><button id="sdl">📥 نزّل الجدول</button></p>
+      <p><button class="sec" id="sedit">تعديل الخطة</button> <button class="sec" id="sbk">رجوع</button></p>`);
+    document.getElementById("sdl").onclick = async () => {
+      const c = scheduleCanvas(p, r);
+      const blob = await new Promise((res) => c.toBlob(res, "image/png"));
+      if (!blob) return;
+      const txt = "جدول مذاكرة " + p.course_title + " · امتحان " + p.exam_date + "\nhttps://sat-academy-eg.vercel.app/";
+      await saveOrShare(blob, "sat-academy-plan.png", txt, "جدول مذاكرتي");
+    };
     document.getElementById("sedit").onclick = () => renderForm();
     document.getElementById("sbk").onclick = () => go("profile");
   };
