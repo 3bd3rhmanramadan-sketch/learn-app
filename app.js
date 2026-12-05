@@ -392,7 +392,9 @@ const views = {
       <div class="bar"><div id="pb${v.id}" style="width:${pc}%"></div></div>
       ${v.summary_url ? `<p><a href="${esc(safeUrl(v.summary_url))}" target="_blank" rel="noopener">📄 ملخص المحاضرة (PDF)</a></p>` : ""}
       <p id="pt${v.id}" class="muted">${doneSet.has(v.id) ? "✔ اكتملت واتحسبت نقاطها" : `شاهدت ${pc}% (بتكتمل عند 90% وبتديك ${v.points} نقطة)`}</p>
-      <div id="pf${v.id}"></div></div>`; }).join("") || "<p>مفيش محاضرات لسه.</p>"));
+      <div id="pf${v.id}"></div>
+      ${state.course && state.course !== "none" ? `<p><button class="sec" data-quiz="${v.id}" data-qcourse="${state.course}">⚡ اختبرني في المحاضرة</button></p>` : ""}</div>`; }).join("") || "<p>مفيش محاضرات لسه.</p>"));
+    document.querySelectorAll("[data-quiz]").forEach((b) => b.onclick = () => lectureQuiz(Number(b.dataset.qcourse)));
     (vids || []).forEach((v) => {
       const pc = pctOf(v), p = progMap[v.id];
       const tr = createTracker(v, pc, doneSet.has(v.id));
@@ -748,6 +750,56 @@ async function showReview(attemptId, info) {
 }
 
 // ===== اختبرني في غلطاتي =====
+async function lectureQuiz(courseId) {
+  const { data, error } = await sb.rpc("quick_quiz", { p_course_id: courseId, p_limit: 8 });
+  if (error) { alert("الاختبار السريع لسه بيتجهز. جرّب تاني بعد شوية."); return; }
+  const rows = (data || []).filter((r) => Array.isArray(r.options) && r.options.length > 1 && typeof r.correct === "number");
+  if (!rows.length) { alert("مفيش أسئلة كفاية في الكورس ده لسه. جرّب امتحان من امتحاناته الأول."); return; }
+  const qs = rows.map((r) => {
+    const opts = shuffle(r.options.map((o, i) => ({ o, i })));
+    return { q: r.q, options: opts.map((x) => x.o), correct: opts.findIndex((x) => x.i === r.correct), explanation: r.explanation, topic: r.topic };
+  });
+  const total = qs.length;
+  let cur = 0, right = 0, answered = false;
+  const finish = () => {
+    shell(`<h2>خلصت الاختبار السريع</h2><div class="card"><p style="font-size:1.35em"><strong>${right} / ${total}</strong> صح</p>
+      <div class="bar"><div style="width:${total ? Math.round((100 * right) / total) : 0}%"></div></div>
+      <p class="muted">الاختبار ده للمراجعة بس. مش بيتحسب في نقاطك ولا في محاولات الامتحان.</p>
+      <button id="bk">رجوع للمحاضرات</button></div>`);
+    document.getElementById("bk").onclick = () => go("videos");
+  };
+  const draw = () => {
+    const q = qs[cur];
+    shell(`<h2>⚡ اختبرني في المحاضرة</h2><div class="card">
+      <p class="muted" id="qcnt">سؤال ${cur + 1} من ${total} · صح ${right}</p>
+      <div class="bar"><div style="width:${Math.round((100 * cur) / total)}%"></div></div>
+      <p style="margin-top:12px"><strong>${esc(q.q)}</strong></p>
+      ${q.options.map((o, j) => `<label class="opt" data-opt="${j}"><input type="radio" name="lq" value="${j}">${esc(o)}</label>`).join("")}
+      <div id="fb"></div></div>`);
+    document.querySelectorAll("[data-opt]").forEach((el) => el.onclick = () => {
+      if (answered) return;
+      answered = true;
+      const j = Number(el.dataset.opt);
+      const ok = j === q.correct;
+      if (ok) right++;
+      const cntEl = document.getElementById("qcnt");
+      if (cntEl) cntEl.textContent = `سؤال ${cur + 1} من ${total} · صح ${right}`;
+      document.querySelectorAll("[data-opt]").forEach((x) => {
+        const k = Number(x.dataset.opt);
+        if (k === q.correct) { x.style.borderColor = "#2e9e5b"; x.style.background = "rgba(46,158,91,.12)"; }
+        else if (k === j) { x.style.borderColor = "#c0392b"; x.style.background = "rgba(192,57,43,.10)"; }
+      });
+      document.getElementById("fb").innerHTML = `<p class="${ok ? "ok" : "bad"}" style="margin-top:10px">${ok ? "✔ صح" : "✘ غلط"}</p>
+        ${!ok ? `<p class="ok">الإجابة الصح: ${esc(q.options[q.correct])}</p>` : ""}
+        ${q.explanation ? `<p class="muted"><strong>الشرح:</strong> ${esc(q.explanation)}</p>` : ""}
+        ${!ok && q.topic ? `<p class="muted"><strong>ركّز على:</strong> ${esc(q.topic)}</p>` : ""}
+        <button id="nx">${cur + 1 < total ? "السؤال اللي بعده" : "خلصت"}</button>`;
+      document.getElementById("nx").onclick = () => { answered = false; cur++; if (cur < total) draw(); else finish(); };
+    });
+  };
+  draw();
+}
+
 function mistakesQuiz(rows) {
   const qs = shuffle(rows.slice()).slice(0, Math.min(10, rows.length)).map((r) => {
     const opts = shuffle(r.options.map((o, i) => ({ o, i })));
