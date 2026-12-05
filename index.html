@@ -3,7 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SAT Academy</title>
+<title>SAT Academy | كورسات Biology وChemistry وEnglish وMath</title>
+<meta name="description" content="منصة تعليمية من إعداد عبدالرحمن رمضان: كورسات Biology وChemistry وEnglish وMath، محاضرات وملفات ومذكرات، امتحانات بتصحيح ومراجعة، بنك أخطاء، ومتصدرين.">
+<meta name="keywords" content="SAT Academy, منصة تعليمية, كورسات, Biology, Chemistry, English, Math, محاضرات, مذكرات, ملفات, امتحانات, تصحيح, مراجعة, بنك أخطاء, متصدرين, عبدالرحمن رمضان">
+<meta name="author" content="عبدالرحمن رمضان">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="googlebot" content="index, follow">
+<link rel="canonical" href="https://sat-academy-eg.vercel.app/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="SAT Academy">
+<meta property="og:locale" content="ar_EG">
+<meta property="og:url" content="https://sat-academy-eg.vercel.app/">
+<meta property="og:title" content="SAT Academy | كورسات Biology وChemistry وEnglish وMath">
+<meta property="og:description" content="منصة تعليمية من إعداد عبدالرحمن رمضان: كورسات Biology وChemistry وEnglish وMath، محاضرات وملفات ومذكرات، امتحانات بتصحيح ومراجعة، بنك أخطاء، ومتصدرين.">
+<meta property="og:image" content="https://sat-academy-eg.vercel.app/IMG_20261203_201324_963.jpg">
+<meta property="og:image:alt" content="SAT Academy">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="SAT Academy | كورسات Biology وChemistry وEnglish وMath">
+<meta name="twitter:description" content="منصة تعليمية من إعداد عبدالرحمن رمضان: كورسات Biology وChemistry وEnglish وMath، محاضرات وملفات ومذكرات، امتحانات بتصحيح ومراجعة، بنك أخطاء، ومتصدرين.">
+<meta name="twitter:image" content="https://sat-academy-eg.vercel.app/IMG_20261203_201324_963.jpg">
 <meta name="theme-color" content="#14243d">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/jpeg" href="IMG_20261203_201321_675.jpg">
@@ -13,9 +31,36 @@
 <meta name="apple-mobile-web-app-title" content="SAT Academy">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="style.css">
+<style>
+#intro{max-width:860px;margin:0 auto;padding:14px 16px 0;text-align:center}
+#intro h1{font-size:1.12rem;line-height:1.4;margin:0 0 4px;color:#14243d}
+#intro p{margin:0;font-size:.86rem;line-height:1.55;color:#4a5568}
+#intro .by{font-size:.76rem;color:#8a94a6;margin-top:3px}
+html[data-theme="dark"] #intro h1{color:#e8ecf0}
+html[data-theme="dark"] #intro p{color:#b9c4d0}
+html[data-theme="dark"] #intro .by{color:#9aa7b5}
+</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"EducationalOrganization","name":"SAT Academy","url":"https://sat-academy-eg.vercel.app/","logo":"https://sat-academy-eg.vercel.app/IMG_20261203_201324_963.jpg","description":"منصة تعليمية لكورسات Biology وChemistry وEnglish وMath: محاضرات، ملفات ومذكرات، امتحانات بتصحيح ومراجعة، بنك أخطاء، ومتصدرين.","inLanguage":"ar","founder":{"@type":"Person","name":"عبدالرحمن رمضان"}}
+</script>
 </head>
 <body>
+<div id="intro">
+  <h1>SAT Academy</h1>
+  <p>منصة تعليمية لكورسات Biology وChemistry وEnglish وMath: محاضرات، ملفات ومذكرات، امتحانات بتصحيح ومراجعة، بنك أخطاء، ومتصدرين.</p>
+  <p class="by">من إعداد عبدالرحمن رمضان</p>
+</div>
 <div id="app"></div>
+<script>
+(function () {
+  var app = document.getElementById("app");
+  var intro = document.getElementById("intro");
+  if (!app || !intro) return;
+  var hide = function () { if (app.querySelector("header, .tabs")) intro.style.display = "none"; };
+  try { new MutationObserver(hide).observe(app, { childList: true, subtree: true }); } catch (e) {}
+  hide();
+})();
+</script>
 <script type="module" src="app.js"></script>
 </body>
 </html>
