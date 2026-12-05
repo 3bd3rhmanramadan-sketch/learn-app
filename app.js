@@ -2,33 +2,9 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 
 // ===== الوضع الليلي / النهاري (بيتحفظ على نفس الجهاز) =====
-const THEME_CSS = `html[data-theme="dark"] body{background:#121820;color:#e8ecf0}
-html[data-theme="dark"] .card{background:#1e2733;box-shadow:0 1px 3px #0008}
-html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea{background:#121820;color:#e8ecf0;border-color:#3a4655}
-html[data-theme="dark"] button.sec{background:#33404f;color:#fff}
-html[data-theme="dark"] label.opt{border-color:#3a4655}
-html[data-theme="dark"] .bar{background:#3a4655}
-html[data-theme="dark"] .muted{color:#9aa7b5}
-html[data-theme="dark"] .msg{background:#4a3d12;color:#fff}
-html[data-theme="dark"] .ok{color:#5fd38d}
-html[data-theme="dark"] .bad{color:#ff8a7a}
-html[data-theme="dark"] a{color:#8ec5ff}
-html[data-theme="dark"] summary{cursor:pointer}
-html[data-theme="dark"] .tabs{background:#1b2430;border-top-color:#33404f}
-html[data-theme="dark"] .t{color:#9aa7b5}
-html[data-theme="dark"] .t.on{color:#fff}
+// كل ألوان المنصة بقت متغيرات في style.css — هنا بس القواعد اللي مش ألوان.
+const THEME_CSS = `html[data-theme="dark"] summary{cursor:pointer}
 .theme-fab{position:fixed;bottom:12px;left:12px;z-index:5;border-radius:99px;padding:8px 12px;font-size:1.1em}`;
-const themeStyle = document.createElement("style");
-themeStyle.textContent = THEME_CSS;
-document.head.appendChild(themeStyle);
-const getTheme = () => { try { return localStorage.getItem("theme") || "light"; } catch (e) { return "light"; } };
-const applyTheme = (t) => { document.documentElement.setAttribute("data-theme", t); try { localStorage.setItem("theme", t); } catch (e) {} };
-applyTheme(getTheme());
-const themeIcon = () => (getTheme() === "dark" ? "☀️" : "🌙");
-function bindTheme(btn) {
-  if (!btn) return;
-  btn.onclick = () => { applyTheme(getTheme() === "dark" ? "light" : "dark"); document.querySelectorAll("[data-themebtn]").forEach((b) => { b.textContent = themeIcon(); }); };
-}
 
 // ===== زخرفة خفيفة: رسومات شفافة وتأثيرات بسيطة (CSS و SVG جوه الكود، من غير ملفات خارجية) =====
 const patternSvg = (c) => `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -39,24 +15,40 @@ const patternSvg = (c) => `<svg xmlns="http://www.w3.org/2000/svg" width="240" h
 <path d="M20 100h20l6-12 8 24 6-12h20"/></svg>`;
 const patLight = "url(\"data:image/svg+xml;utf8," + encodeURIComponent(patternSvg("#14243d")) + "\")";
 const patDark = "url(\"data:image/svg+xml;utf8," + encodeURIComponent(patternSvg("#ffffff")) + "\")";
+const patWarm = "url(\"data:image/svg+xml;utf8," + encodeURIComponent(patternSvg("#5a3b1f")) + "\")";
 const POLISH_CSS = `
-body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:${patLight};background-size:240px 240px;opacity:.07}
-html[data-theme="dark"] body::before{background-image:${patDark};opacity:.05}
-header{background:linear-gradient(135deg,#14243d,#24395c)}
-.card{border:1px solid rgba(31,58,95,.08);transition:box-shadow .2s ease,transform .2s ease;animation:cardin .35s ease both}
-html[data-theme="dark"] .card{border-color:rgba(255,255,255,.07)}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:var(--pattern-image);background-size:240px 240px;opacity:var(--pattern-opacity)}
+header{background:linear-gradient(135deg,var(--header-a),var(--header-b))}
+.card{transition:box-shadow .2s ease,transform .2s ease;animation:cardin .35s ease both}
 @media (hover:hover){.card:hover{box-shadow:0 6px 16px rgba(0,0,0,.14);transform:translateY(-2px)}}
 button{transition:transform .12s ease,box-shadow .12s ease,filter .12s ease;box-shadow:0 1px 2px rgba(0,0,0,.15)}
 button:hover{filter:brightness(1.06)}
 button:active{transform:scale(.97)}
-.bar>div{background:linear-gradient(90deg,#2e9e5b,#7bd389);transition:width .5s ease}
+.bar>div{background:linear-gradient(90deg,var(--bar-from),var(--bar-to));transition:width .5s ease}
 .login-art{display:block;margin:0 auto 6px;width:72px;height:72px;opacity:.9}
-.hero-strip{height:4px;border-radius:4px;background:linear-gradient(90deg,#e9a23b,#2e9e5b,#24395c);margin:-4px 0 10px}
+.hero-strip{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--hero-1),var(--hero-2),var(--hero-3));margin:-4px 0 10px}
 @keyframes cardin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.card,button,.bar>div{animation:none!important;transition:none!important}}
 @media (max-width:480px){body::before{background-size:180px 180px}}
 `;
-themeStyle.textContent += POLISH_CSS;
+const themeStyle = document.createElement("style");
+themeStyle.textContent = THEME_CSS + POLISH_CSS +
+  `:root{--pattern-image:${patLight}}
+html[data-theme="dark"],html[data-theme="deep"]{--pattern-image:${patDark}}
+html[data-theme="warm"]{--pattern-image:${patWarm}}`;
+document.head.appendChild(themeStyle);
+const getTheme = () => { try { return localStorage.getItem("theme") || "light"; } catch (e) { return "light"; } };
+const applyTheme = (t) => { document.documentElement.setAttribute("data-theme", t); try { localStorage.setItem("theme", t); } catch (e) {} };
+// معاينة ثيم من غير ما يتغير الافتراضي: ?theme=clean | deep | warm
+const previewTheme = new URLSearchParams(location.search).get("theme");
+if (previewTheme) document.documentElement.setAttribute("data-theme", previewTheme);
+else applyTheme(getTheme());
+const themeIcon = () => (getTheme() === "dark" ? "☀️" : "🌙");
+function bindTheme(btn) {
+  if (!btn) return;
+  btn.onclick = () => { applyTheme(getTheme() === "dark" ? "light" : "dark"); document.querySelectorAll("[data-themebtn]").forEach((b) => { b.textContent = themeIcon(); }); };
+}
+
 const CAP_ART = `<svg class="login-art" viewBox="0 0 64 64" fill="none" stroke="#e9a23b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 24L32 10l28 14-28 14z"/><path d="M16 30v12c0 4 8 8 16 8s16-4 16-8V30"/><path d="M56 26v16"/></svg>`;
 
 const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -73,7 +65,7 @@ const toYouTubeId = (v) => {
 };
 const avatarHtml = (url, name, size) => url
   ? `<img src="${esc(url)}" alt="" width="${size}" height="${size}" style="border-radius:50%;object-fit:cover;flex:0 0 auto;vertical-align:middle">`
-  : `<span style="display:inline-flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border-radius:50%;background:#e9a23b;color:#222;font-weight:bold;flex:0 0 auto;vertical-align:middle">${esc((name || "?").trim().charAt(0))}</span>`;
+  : `<span style="display:inline-flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;border-radius:50%;background:var(--accent);color:var(--accent-text);font-weight:bold;flex:0 0 auto;vertical-align:middle">${esc((name || "?").trim().charAt(0))}</span>`;
 const safeUrl = (u) => (/^https?:\/\//i.test(u) ? u : "#");
 const isAdmin = () => state.profile?.role === "admin";
 
@@ -255,7 +247,7 @@ const views = {
     const { data: anns } = await sb.from("announcements").select("*").order("id", { ascending: false }).limit(3);
     const away = state.prevSeen ? Math.floor((Date.now() - new Date(state.prevSeen).getTime()) / 86400000) : 0;
     shell(`${away >= 3 ? `<div class="msg">وحشتنا! آخر مرة دخلت من ${away} يوم. ابدأ بمحاضرة أو امتحان النهاردة وكمّل من مكانك.</div>` : ""}
-      ${(anns || []).map((a) => `<div class="card" style="border-right:4px solid #e9a23b"><strong>📢 إعلان</strong><p style="white-space:pre-wrap">${esc(a.body)}</p><p class="muted">${new Date(a.created_at).toLocaleDateString("ar-EG")}</p></div>`).join("")}
+      ${(anns || []).map((a) => `<div class="card" style="border-right:4px solid var(--accent)"><strong>📢 إعلان</strong><p style="white-space:pre-wrap">${esc(a.body)}</p><p class="muted">${new Date(a.created_at).toLocaleDateString("ar-EG")}</p></div>`).join("")}
       <div class="card"><div class="hero-strip"></div><h2 style="display:flex;align-items:center;gap:10px">${avatarHtml(p.avatar_url, p.name, 44)} <span>أهلاً ${esc(p.name)}</span></h2>
       ${p.name === "طالب" ? `<p class="muted">اسمك لسه "طالب". <button class="sec" data-sub="profile">اكتب اسمك</button></p>` : ""}
       <p>المستوى <strong>${level(p.points)}</strong> · النقاط <strong>${p.points}</strong></p>
@@ -1017,7 +1009,7 @@ async function loadComments(videoId, box) {
   if (error) { box.innerHTML = ""; return; }
   const rows = data || [];
   box.innerHTML = `<h4 style="margin:16px 0 6px">💬 سؤال أو تعليق (${rows.length})</h4>` +
-    (rows.length ? rows.map((c) => `<div style="border-right:3px solid #dde3ea;padding:6px 10px;margin:6px 0">
+    (rows.length ? rows.map((c) => `<div style="border-right:3px solid var(--border-soft);padding:6px 10px;margin:6px 0">
         <strong>${esc(c.name)}</strong> <span class="muted" style="font-size:.85em">${esc(new Date(c.created_at).toLocaleDateString("ar-EG"))}</span>
         <p style="margin:4px 0;white-space:pre-wrap">${esc(c.body)}</p></div>`).join("")
       : `<p class="muted">مفيش تعليقات لسه. اكتب أول واحد.</p>`) +
@@ -1236,7 +1228,7 @@ function certificateView(course) {
     <button id="certdl">تحميل الشهادة</button> <button id="certsh" class="sec">شارك</button> <button id="certbk" class="sec">رجوع</button></div>`);
   const img = new Image();
   img.src = c.toDataURL("image/png");
-  img.style.cssText = "width:100%;border-radius:8px;border:1px solid #dde3ea";
+  img.style.cssText = "width:100%;border-radius:8px;border:1px solid var(--border-soft)";
   img.alt = "شهادة إتمام";
   document.getElementById("certprev").appendChild(img);
   const toBlob = () => new Promise((res) => c.toBlob(res, "image/png"));
