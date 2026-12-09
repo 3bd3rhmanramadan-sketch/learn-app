@@ -20,7 +20,10 @@ const S = {
   certs: SEED_CERTIFICATES.slice(),
   done: {},
   certId: null,
-  startedAt: null
+  startedAt: null,
+  subDays: 18,
+  codes: [],
+  lockPreview: null
 };
 
 /* ---------------- helpers ---------------- */
@@ -40,7 +43,10 @@ const ICONS = {
   doc: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/>',
   pen: '<path d="m4 20 1-4L17 4l3 3L8 19z"/>',
   phone: '<path d="M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2z"/>',
-  bell: '<path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6z"/><path d="M10 20a2 2 0 0 0 4 0"/>'
+  bell: '<path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  lock: '<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/>',
+  key: '<circle cx="8" cy="12" r="3.6"/><path d="M11.6 12H21M17.5 12v3.5M20.5 12v2.5"/>',
+  users: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5a5.5 5.5 0 0 1 11 0"/><path d="M16 11.5a3 3 0 1 0 0-6"/><path d="M17.5 19.5a5.5 5.5 0 0 0-2.2-4.4"/>'
 };
 function icon(name, size) {
   const z = size || 20;
@@ -70,6 +76,103 @@ function subjectProgress(s) {
   const done = s.lectures.filter((l) => isDone(s, l)).length;
   return { done, total, pct: total ? done / total : 0 };
 }
+
+/* ---------------- subscriptions ---------------- */
+function addDays(n) { const d = new Date(); d.setDate(d.getDate() + n); return d; }
+function fmtDate(d) { return d.toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' }); }
+function mySub() {
+  if (S.subDays === null) return { state: 'none', label: 'لسه مفعّلش', days: 0, date: null };
+  if (S.subDays > 0) return { state: 'active', label: 'مفعّل', days: S.subDays, date: addDays(S.subDays) };
+  return { state: 'expired', label: 'منتهي', days: S.subDays, date: addDays(S.subDays) };
+}
+function isActive() { return S.subDays !== null && S.subDays > 0; }
+function lockState() {
+  if (S.lockPreview) return { locked: S.lockPreview.days === null || S.lockPreview.days <= 0, who: S.lockPreview.name, days: S.lockPreview.days };
+  return { locked: !isActive(), who: S.name, days: S.subDays };
+}
+function centerStudents() {
+  return CENTER_STUDENTS.map((st, i) => {
+    const name = i === 0 ? S.name : st.name;
+    const days = i === 0 ? S.subDays : st.days;
+    const state = days === null ? 'none' : (days > 0 ? 'active' : 'expired');
+    return { name, days, state, date: days === null ? null : addDays(days) };
+  });
+}
+function newCode() {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const seg = (n) => Array.from({ length: n }, () => A[Math.floor(Math.random() * A.length)]).join('');
+  let c;
+  do { c = 'MST-' + seg(4) + '-' + seg(2); } while (S.codes.some((x) => x.code === c));
+  return c;
+}
+function generateCodes() {
+  for (let i = 0; i < 5; i++) S.codes.unshift({ code: newCode(), used: false, at: null });
+  toast('اتولدت 5 أكواد — انسخها وسلّمها للطلاب');
+  render();
+}
+function copyCode(code) {
+  const ok = () => toast('تم نسخ الكود ' + code);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(code).then(ok).catch(() => legacyCopy(code, ok));
+  } else legacyCopy(code, ok);
+}
+function legacyCopy(code, ok) {
+  const ta = document.createElement('textarea');
+  ta.value = code; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); ok(); } catch (e) { toast('الكود: ' + code); }
+  ta.remove();
+}
+function redeem() {
+  const el = $('#codeInput');
+  const v = (el && el.value || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (!v) { toast('اكتب الكود الأول'); return; }
+  const c = S.codes.find((x) => x.code === v && !x.used);
+  if (!c) { toast('الكود غلط أو مستخدم قبل كده'); return; }
+  c.used = true; c.at = new Date();
+  const base = S.subDays && S.subDays > 0 ? S.subDays : 0;
+  S.subDays = base + SUB_DAYS;
+  toast('تم تفعيل الاشتراك ✓ لحد ' + fmtDate(addDays(S.subDays)));
+  render();
+}
+function previewStudent(name, days) { S.lockPreview = { name, days }; S.subjectId = 'math'; go('course'); }
+function closePreview() { S.lockPreview = null; go('center'); }
+function subBanner() {
+  if (isActive()) return '';
+  return '<div class="banner" onclick="tab(\'profile\')"><div class="bi">' + icon('lock', 18) + '</div>' +
+    '<div style="flex:1"><b>اشتراكك ' + (S.subDays === null ? 'غير مفعّل' : 'منتهي') + '</b>' +
+    '<span>الكورسات مقفولة — فعّل كود من ملفك</span></div><div class="chev">‹</div></div>';
+}
+function subCard() {
+  const sub = mySub();
+  const tone = sub.state === 'active' ? 'ok' : (sub.state === 'expired' ? 'bad' : 'none');
+  return '<div class="subcard ' + (tone === 'ok' ? '' : tone) + '">' +
+    '<div class="subhead"><b>اشتراكك</b><span class="pill ' + tone + '">' + sub.label + '</span></div>' +
+    (sub.state === 'active'
+      ? '<div class="subline">مفعّل حتى <b>' + fmtDate(sub.date) + '</b> · باقي ' + sub.days + ' يوم</div>'
+      : '<div class="subline">' + (sub.state === 'expired' ? 'انتهى يوم <b>' + fmtDate(sub.date) + '</b>' : 'مفيش اشتراك على الحساب ده') +
+        ' — المحاضرات والامتحانات مقفولة</div>') +
+    '<div class="subrow"><input id="codeInput" placeholder="عندك كود؟ اكتبه هنا" autocomplete="off">' +
+    '<button class="btn small" onclick="redeem()">تفعيل</button></div></div>';
+}
+function lockScreen(s, lock) {
+  return '<div class="screen">' +
+    (S.lockPreview ? '<div class="strip">معاينة: كورسات ' + esc(lock.who) + ' — ' +
+      (lock.days === null ? 'اشتراك غير مفعّل' : 'الاشتراك منتهي') + '</div>' : '') +
+    '<div class="topbar"><button class="iconbtn back" onclick="' + (S.lockPreview ? 'closePreview()' : 'tab(\'courses\')') + '">›</button>' +
+    '<h2>' + esc(s.name) + '</h2><span style="width:40px"></span></div>' +
+    '<div class="lockcard"><div class="lockicon">' + icon('lock', 26) + '</div>' +
+      '<h2>الكورسات مقفولة</h2>' +
+      '<p>' + (lock.days === null ? 'مفيش اشتراك مفعّل على الحساب ده.' : 'الاشتراك انتهى يوم ' + fmtDate(addDays(lock.days)) + '.') +
+      ' فعّل اشتراكك بكود من الأكاديمية عشان تفتح المحاضرات والامتحانات كلها.</p>' +
+      '<div class="lockcta">' +
+        (S.lockPreview
+          ? '<button class="btn ghost" onclick="closePreview()">رجوع للوحة المركز</button>'
+          : '<button class="btn" onclick="tab(\'profile\')">عندي كود — فعّل الاشتراك</button>' +
+            '<button class="btn ghost" onclick="go(\'center\')">لوحة المركز (توليد أكواد)</button>') +
+      '</div></div></div>';
+}
+
 function totalDoneLectures() {
   let n = 0;
   SUBJECTS.forEach((s) => s.lectures.forEach((l) => { if (isDone(s, l)) n++; }));
@@ -178,6 +281,7 @@ SCREENS.home = function () {
         '<div class="stat"><b>' + totalDoneLectures() + '</b><span>محاضرة مكتملة</span></div>' +
       '</div></div>' +
 
+    subBanner() +
     '<div class="ann"><b>' + icon('bell', 15) + ' ' + esc(ANNOUNCEMENT.title) + '</b><p>' + esc(ANNOUNCEMENT.body) + '</p></div>' +
 
     (resume ? '<div class="sec"><h3>أكمل من حيث توقفت</h3></div>' +
@@ -190,6 +294,7 @@ SCREENS.home = function () {
     '<div class="grid2">' + SUBJECTS.map((s) => {
       const p = subjectProgress(s);
       return '<div class="subj" onclick="openSubject(\'' + s.id + '\')">' +
+        (!isActive() ? '<div class="lockmark">' + icon('lock', 14) + '</div>' : '') +
         '<div class="ic" style="background:' + s.soft + ';color:' + s.color + '">' + s.glyph + '</div>' +
         '<b>' + esc(s.name) + '</b><small>' + esc(s.teacher) + '</small>' +
         '<div class="bar"><i style="width:' + Math.round(p.pct * 100) + '%"></i></div>' +
@@ -198,6 +303,8 @@ SCREENS.home = function () {
 
     '<div class="sec"><h3>أدواتك</h3></div>' +
     '<div class="rows">' +
+      '<div class="row" onclick="go(\'center\')"><div class="ic" style="background:#e6f4f1;color:#0f766e">' + icon('users', 17) + '</div><div class="t"><b>لوحة المركز</b>' +
+        '<span>اشتراكات الطلاب · الإيراد · توليد أكواد</span></div><div class="chev">‹</div></div>' +
       '<div class="row" onclick="go(\'mistakes\')"><div class="ic">' + icon('x', 17) + '</div><div class="t"><b>بنك الأخطاء</b>' +
         '<span>' + S.mistakes.length + ' سؤال محتاج مراجعة</span></div><div class="chev">‹</div></div>' +
       '<div class="row" onclick="go(\'certs\')"><div class="ic">' + icon('cap', 17) + '</div><div class="t"><b>شهاداتك</b>' +
@@ -224,6 +331,8 @@ SCREENS.courses = function () {
 
 SCREENS.course = function () {
   const s = subj(S.subjectId), p = subjectProgress(s);
+  const lock = lockState();
+  if (lock.locked) return lockScreen(s, lock);
   const tabs = [['lectures', 'المحاضرات'], ['exams', 'الامتحانات'], ['files', 'الملفات']];
   let body = '';
   if (S.tab === 'lectures') {
@@ -482,6 +591,10 @@ SCREENS.profile = function () {
     '<div class="prof-top"><div class="avatar">' + esc(initials(S.name)) + '</div>' +
       '<div style="flex:1"><b>' + esc(S.name) + '</b><span>المستوى ' + lv.level + ' · ' + fmt(S.points) + ' نقطة · ترتيبك ' + rk.rank + '</span>' +
       '<div class="bar" style="margin-top:8px"><i style="width:' + Math.round(lv.pct * 100) + '%"></i></div></div></div>' +
+    subCard() +
+    '<div class="centerlink" onclick="go(\'center\')"><div class="ic">' + icon('users', 20) + '</div>' +
+      '<div style="flex:1"><b>لوحة المركز</b><span>اشتراكات الطلاب والإيراد وتوليد الأكواد</span></div>' +
+      '<div class="chev" style="color:rgba(255,255,255,.7)">‹</div></div>' +
     '<div class="sec"><h3>تقدمك في المواد</h3></div>' +
     '<div class="rows">' + SUBJECTS.map((s) => {
       const p = subjectProgress(s);
@@ -499,6 +612,46 @@ SCREENS.profile = function () {
     '</div>' +
     '<div class="demo-note">نسخة تجريبية للعرض — الأسماء والدرجات والأرقام نموذجية.<br>' +
       'لتغيير اسم الأكاديمية أو رقم التواصل: افتح ملف <b>data.js</b> وعدّل أول سطرين.</div></div>';
+};
+
+
+SCREENS.center = function () {
+  const rows = centerStudents();
+  const active = rows.filter((r) => r.days !== null && r.days > 0);
+  const revenue = active.length * SUB_PRICE;
+  const need = rows.filter((r) => r.days === null || r.days <= 0);
+  const avail = S.codes.filter((c) => !c.used);
+  const used = S.codes.filter((c) => c.used);
+  const pill = (st) => st === 'active' ? '<span class="pill ok">مفعّل</span>'
+    : st === 'expired' ? '<span class="pill bad">منتهي</span>' : '<span class="pill none">لسه مفعّلش</span>';
+  return '<div class="screen">' +
+    '<div class="topbar"><button class="iconbtn back" onclick="tab(\'profile\')">›</button>' +
+      '<h2>لوحة المركز</h2><span style="width:40px"></span></div>' +
+    '<div class="tiles">' +
+      '<div class="tile"><b>' + active.length + '</b><span>مشتركين نشطين</span></div>' +
+      '<div class="tile"><b>' + fmt(revenue) + '</b><span>إيراد شهري متوقع (ج.م)</span></div>' +
+      '<div class="tile"><b>' + need.length + '</b><span>محتاجين تجديد</span></div>' +
+    '</div>' +
+    '<div class="subline" style="margin:-2px 2px 12px;font-size:12px">سعر الاشتراك للطالب: <b>' + fmt(SUB_PRICE) + ' ج.م / شهر</b> · الكود بيفتح ' + SUB_DAYS + ' يوم</div>' +
+    '<button class="btn" onclick="generateCodes()">' + icon('key', 18) + ' توليد أكواد اشتراك</button>' +
+    (S.codes.length ? '<div class="sec"><h3>الأكواد المتاحة (' + avail.length + ')</h3></div>' +
+      (avail.length ? avail.map((c) => '<div class="code"><b>' + c.code + '</b>' +
+        '<button onclick="copyCode(\'' + c.code + '\')">نسخ الكود</button></div>').join('')
+        : '<div class="empty" style="padding:14px">كل الأكواد اتستخدمت</div>') +
+      (used.length ? '<div class="sec"><h3>أكواد مستخدمة (' + used.length + ')</h3></div>' +
+        used.map((c) => '<div class="code used"><b>' + c.code + '</b><span style="font-size:11px;color:var(--muted)">مستخدم</span></div>').join('') : '')
+      : '<div class="progress-note" style="margin-top:12px">اضغط «توليد أكواد» وهتلاقي أكواد جاهزة تنسخها وتسلّمها للطلاب. كل كود بيتفعّل مرة واحدة.</div>') +
+    '<div class="sec"><h3>الطلاب (' + rows.length + ')</h3></div>' +
+    '<div class="rows">' + rows.map((r) => '<div class="row" style="padding:12px 14px">' +
+      '<div class="av" style="width:34px;height:34px;border-radius:50%;background:' + avColor(r.name) +
+        ';color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700">' + esc(initials(r.name)) + '</div>' +
+      '<div class="t"><b>' + esc(r.name) + '</b><span>' +
+        (r.date ? (r.state === 'active' ? 'ينتهي ' + fmtDate(r.date) : 'انتهى ' + fmtDate(r.date)) : 'مفيش اشتراك') +
+      '</span></div>' + pill(r.state) +
+      (r.state !== 'active' ? '<button class="btn small ghost" style="height:32px;padding:0 10px;font-size:11.5px" onclick="previewStudent(\'' +
+        esc(r.name) + '\',' + (r.days === null ? 'null' : r.days) + ')">اعرض</button>' : '') +
+      '</div>').join('') + '</div>' +
+    '<div class="demo-note">أرقام وأسماء نموذجية للعرض — مفيش أي دفع حقيقي في النسخة التجريبية</div></div>';
 };
 
 /* ---------------- actions ---------------- */
