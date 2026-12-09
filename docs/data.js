@@ -179,6 +179,12 @@ const SEED_MISTAKES = [
 const SUB_PRICE = 150;   // سعر اشتراك الطالب في الشهر (جنيه) — عدّله من هنا
 const SUB_DAYS = 30;     // عدد الأيام اللي بيضيفها الكود
 
+/* باقات الاشتراك اللي الطالب بيختار منها (أسعار نموذجية) */
+const PLANS = [
+  { id: "month", name: "شهر", days: 30, price: 150, note: "تجديد كل 30 يوم" },
+  { id: "term",  name: "ترم", days: 120, price: 500, note: "أوفر — 125 ج.م في الشهر", best: true }
+];
+
 const CENTER_STUDENTS = [
   { name: "أحمد محمود", days: 18 },
   { name: "مريم حسن", days: 26 },

@@ -23,7 +23,9 @@ const S = {
   startedAt: null,
   subDays: 18,
   codes: [],
-  lockPreview: null
+  lockPreview: null,
+  pay: null,
+  payLog: []
 };
 
 /* ---------------- helpers ---------------- */
@@ -46,7 +48,10 @@ const ICONS = {
   bell: '<path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   lock: '<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/>',
   key: '<circle cx="8" cy="12" r="3.6"/><path d="M11.6 12H21M17.5 12v3.5M20.5 12v2.5"/>',
-  users: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5a5.5 5.5 0 0 1 11 0"/><path d="M16 11.5a3 3 0 1 0 0-6"/><path d="M17.5 19.5a5.5 5.5 0 0 0-2.2-4.4"/>'
+  users: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5a5.5 5.5 0 0 1 11 0"/><path d="M16 11.5a3 3 0 1 0 0-6"/><path d="M17.5 19.5a5.5 5.5 0 0 0-2.2-4.4"/>',
+  wallet: '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10.5h18"/><circle cx="17" cy="15" r="1.2" fill="currentColor" stroke="none"/>',
+  barcode: '<path d="M4 5v14M8 5v14M12 5v9M16 5v14M20 5v14"/>',
+  card: '<rect x="3" y="5.5" width="18" height="13" rx="3"/><path d="M3 10h18M7 14.5h4"/>'
 };
 function icon(name, size) {
   const z = size || 20;
@@ -139,9 +144,9 @@ function previewStudent(name, days) { S.lockPreview = { name, days }; S.subjectI
 function closePreview() { S.lockPreview = null; go('center'); }
 function subBanner() {
   if (isActive()) return '';
-  return '<div class="banner" onclick="tab(\'profile\')"><div class="bi">' + icon('lock', 18) + '</div>' +
+  return '<div class="banner" onclick="startPay()"><div class="bi">' + icon('lock', 18) + '</div>' +
     '<div style="flex:1"><b>اشتراكك ' + (S.subDays === null ? 'غير مفعّل' : 'منتهي') + '</b>' +
-    '<span>الكورسات مقفولة — فعّل كود من ملفك</span></div><div class="chev">‹</div></div>';
+    '<span>الكورسات مقفولة — اشترك أو فعّل كود</span></div><div class="chev">‹</div></div>';
 }
 function subCard() {
   const sub = mySub();
@@ -152,8 +157,14 @@ function subCard() {
       ? '<div class="subline">مفعّل حتى <b>' + fmtDate(sub.date) + '</b> · باقي ' + sub.days + ' يوم</div>'
       : '<div class="subline">' + (sub.state === 'expired' ? 'انتهى يوم <b>' + fmtDate(sub.date) + '</b>' : 'مفيش اشتراك على الحساب ده') +
         ' — المحاضرات والامتحانات مقفولة</div>') +
+    (sub.state === 'active'
+      ? ''
+      : '<button class="btn" style="margin-top:12px" onclick="startPay()">' + icon('key', 18) + ' اشترك دلوقتي · من ' + fmt(PLANS[0].price) + ' ج.م</button>') +
     '<div class="subrow"><input id="codeInput" placeholder="عندك كود؟ اكتبه هنا" autocomplete="off">' +
-    '<button class="btn small" onclick="redeem()">تفعيل</button></div></div>';
+    '<button class="btn small" onclick="redeem()">تفعيل</button></div>' +
+    (sub.state === 'active'
+      ? '<button class="btn ghost small" style="width:100%;margin-top:8px" onclick="startPay()">تجديد الاشتراك بالدفع</button>'
+      : '') + '</div>';
 }
 function lockScreen(s, lock) {
   return '<div class="screen">' +
@@ -168,7 +179,8 @@ function lockScreen(s, lock) {
       '<div class="lockcta">' +
         (S.lockPreview
           ? '<button class="btn ghost" onclick="closePreview()">رجوع للوحة المركز</button>'
-          : '<button class="btn" onclick="tab(\'profile\')">عندي كود — فعّل الاشتراك</button>' +
+          : '<button class="btn" onclick="startPay()">' + icon('key', 18) + ' اشترك دلوقتي</button>' +
+            '<button class="btn ghost" onclick="tab(\'profile\')">عندي كود — فعّل الاشتراك</button>' +
             '<button class="btn ghost" onclick="go(\'center\')">لوحة المركز (توليد أكواد)</button>') +
       '</div></div></div>';
 }
@@ -312,7 +324,7 @@ SCREENS.home = function () {
       '<div class="row" onclick="go(\'plan\')"><div class="ic">' + icon('cal', 17) + '</div><div class="t"><b>جدول المذاكرة</b>' +
         '<span>خطة الأسبوع كاملة</span></div><div class="chev">‹</div></div>' +
     '</div>' +
-    '<div class="demo-note">نسخة تجريبية للعرض — كل الأسماء والبيانات هنا نموذجية</div>' +
+    '<div class="demo-note">نسخة تجريبية للعرض — كل الأسماء والبيانات هنا نموذجية، ومفيش أي دفع حقيقي</div>' +
     '</div>';
 };
 
@@ -592,6 +604,10 @@ SCREENS.profile = function () {
       '<div style="flex:1"><b>' + esc(S.name) + '</b><span>المستوى ' + lv.level + ' · ' + fmt(S.points) + ' نقطة · ترتيبك ' + rk.rank + '</span>' +
       '<div class="bar" style="margin-top:8px"><i style="width:' + Math.round(lv.pct * 100) + '%"></i></div></div></div>' +
     subCard() +
+    '<div class="demostates"><span>حالة العرض:</span>' +
+      '<button class="' + (isActive() ? 'on' : '') + '" onclick="setDemoState(\'active\')">مفعّل</button>' +
+      '<button class="' + (S.subDays !== null && S.subDays <= 0 ? 'on' : '') + '" onclick="setDemoState(\'expired\')">منتهي</button>' +
+      '<button class="' + (S.subDays === null ? 'on' : '') + '" onclick="setDemoState(\'none\')">لسه مفعّلش</button></div>' +
     '<div class="centerlink" onclick="go(\'center\')"><div class="ic">' + icon('users', 20) + '</div>' +
       '<div style="flex:1"><b>لوحة المركز</b><span>اشتراكات الطلاب والإيراد وتوليد الأكواد</span></div>' +
       '<div class="chev" style="color:rgba(255,255,255,.7)">‹</div></div>' +
@@ -651,7 +667,196 @@ SCREENS.center = function () {
       (r.state !== 'active' ? '<button class="btn small ghost" style="height:32px;padding:0 10px;font-size:11.5px" onclick="previewStudent(\'' +
         esc(r.name) + '\',' + (r.days === null ? 'null' : r.days) + ')">اعرض</button>' : '') +
       '</div>').join('') + '</div>' +
+    (S.payLog.length ? '<div class="sec"><h3>آخر المدفوعات (' + S.payLog.length + ')</h3></div>' +
+      '<div class="rows">' + S.payLog.slice(0, 6).map((x) => '<div class="row" style="padding:12px 14px">' +
+        '<div class="ic" style="background:#e8f6f0;color:#0c6b52">' + icon('check', 16) + '</div>' +
+        '<div class="t"><b>' + esc(x.name) + ' — باقة ' + x.plan + '</b><span>' + x.method + ' · ' +
+          x.at.toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) + '</span></div>' +
+        '<b style="font-size:13px">' + fmt(x.amount) + ' ج.م</b></div>').join('') + '</div>' : '') +
     '<div class="demo-note">أرقام وأسماء نموذجية للعرض — مفيش أي دفع حقيقي في النسخة التجريبية</div></div>';
+};
+
+/* ---------------- الدفع (نسخة تجريبية) ---------------- */
+function payState() {
+  if (!S.pay) S.pay = { plan: 'month', method: null, step: 'choose', wallet: '', demoCode: '', ref: '', amount: 0 };
+  return S.pay;
+}
+function planOf(id) { return PLANS.find((p) => p.id === id) || PLANS[0]; }
+function methodMeta(m) {
+  if (m === 'vodafone') return { t: 'فودافون كاش', s: 'دفع من محفظة فودافون كاش', i: 'wallet', c: '#c2402f', bg: '#fdeceb' };
+  if (m === 'fawry') return { t: 'فوري', s: 'رقم مرجع تدفعه من أي فرع أو تطبيق فوري', i: 'barcode', c: '#8a6a1f', bg: '#fdf6e6' };
+  return { t: 'كارت بنكي', s: 'فيزا / ماستركارد / ميزة', i: 'card', c: '#0b4f4a', bg: '#e8f6f0' };
+}
+function startPay() {
+  S.lockPreview = null;
+  S.pay = { plan: 'month', method: null, step: 'choose', wallet: '', demoCode: '', ref: '', amount: 0 };
+  go('pay');
+}
+function choosePlan(id) { payState().plan = id; render(); }
+function chooseMethod(m) { payState().method = m; render(); }
+function payBack() {
+  const p = payState();
+  if (p.step === 'choose' || p.step === 'done') { go('profile'); return; }
+  p.step = 'choose'; render();
+}
+function fawryRef() { return String(Math.floor(10000000 + Math.random() * 89999999)); }
+function payContinue() {
+  const p = payState();
+  if (!p.method) { toast('اختار طريقة الدفع الأول'); return; }
+  if (p.method === 'vodafone') p.step = 'vf-phone';
+  else if (p.method === 'fawry') { if (!p.ref) p.ref = fawryRef(); p.step = 'fawry'; }
+  else p.step = 'card';
+  render();
+}
+function maskPhone(v) { return v.slice(0, 4) + ' ••• ' + v.slice(-3); }
+function vfSend() {
+  const p = payState(); const el = $('#vfPhone');
+  const v = ((el && el.value) || '').replace(/\D/g, '');
+  if (!/^01[0125]\d{8}$/.test(v)) { toast('اكتب رقم محفظة صحيح — 11 رقم يبدأ بـ 010 أو 011 أو 012 أو 015'); return; }
+  p.wallet = v;
+  p.demoCode = String(1000 + Math.floor(Math.random() * 9000));
+  p.step = 'vf-code';
+  render();
+}
+function vfConfirm() {
+  const p = payState(); const el = $('#vfCode');
+  const v = ((el && el.value) || '').replace(/\D/g, '');
+  if (v.length !== 4) { toast('اكتب كود التأكيد — 4 أرقام'); return; }
+  if (v !== p.demoCode) { toast('الكود غلط — جرّب تاني'); return; }
+  completePay('فودافون كاش');
+}
+function fmtCard(el) {
+  const d = el.value.replace(/\D/g, '').slice(0, 16);
+  el.value = d.replace(/(.{4})/g, '$1 ').trim();
+}
+function fmtExp(el) {
+  const d = el.value.replace(/\D/g, '').slice(0, 4);
+  el.value = d.length > 2 ? d.slice(0, 2) + '/' + d.slice(2) : d;
+}
+function cardPay() {
+  const n = (($('#ccNum') || {}).value || '').replace(/\D/g, '');
+  const exp = (($('#ccExp') || {}).value || '').trim();
+  const cvv = (($('#ccCvv') || {}).value || '').replace(/\D/g, '');
+  const holder = (($('#ccName') || {}).value || '').trim();
+  if (n.length !== 16) { toast('رقم الكارت لازم يكون 16 رقم'); return; }
+  if (!/^\d{2}\/\d{2}$/.test(exp)) { toast('تاريخ الانتهاء بالشكل MM/YY'); return; }
+  if (cvv.length < 3) { toast('CVV لازم 3 أرقام'); return; }
+  if (holder.length < 3) { toast('اكتب الاسم على الكارت'); return; }
+  completePay('كارت');
+}
+function copyRef() {
+  const p = payState();
+  const ok = () => toast('تم نسخ رقم المرجع ' + p.ref);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(p.ref).then(ok).catch(() => legacyCopy(p.ref, ok));
+  } else legacyCopy(p.ref, ok);
+}
+function completePay(label) {
+  const p = payState(); const pl = planOf(p.plan);
+  const base = S.subDays && S.subDays > 0 ? S.subDays : 0;
+  S.subDays = base + pl.days;
+  p.step = 'done'; p.methodLabel = label; p.paidAt = new Date();
+  p.until = addDays(S.subDays); p.amount = pl.price;
+  S.payLog.unshift({ name: S.name, plan: pl.name, amount: pl.price, method: label, days: pl.days, at: new Date() });
+  toast('تم الاشتراك ✓ — الكورسات اتفتحت');
+  render();
+}
+function setDemoState(k) {
+  S.lockPreview = null;
+  S.subDays = k === 'active' ? 18 : (k === 'expired' ? -3 : null);
+  toast(k === 'active' ? 'حالة العرض: الطالب مفعّل' : (k === 'expired' ? 'حالة العرض: الاشتراك منتهي' : 'حالة العرض: مفيش اشتراك'));
+  render();
+}
+function methodHead(m) {
+  const mm = methodMeta(m); const pl = planOf(payState().plan);
+  return '<div class="payhead"><span class="mi" style="background:' + mm.bg + ';color:' + mm.c + '">' + icon(mm.i, 20) + '</span>' +
+    '<div class="mh"><b>' + mm.t + '</b><span>' + mm.s + '</span></div>' +
+    '<span class="amt">' + fmt(pl.price) + ' ج.م</span></div>';
+}
+const PAY_NOTE = '<div class="paynote">' + icon('lock', 15) +
+  '<span>نسخة تجريبية للعرض — مفيش أي دفع حقيقي ومفيش أي بيانات كارت بتتسجل أو بتتبعت.</span></div>';
+
+SCREENS.pay = function () {
+  const p = payState(); const pl = planOf(p.plan);
+  let body = '';
+  if (p.step === 'choose') {
+    body =
+      '<div class="sec"><h3>اختار الباقة</h3></div>' +
+      '<div class="plans">' + PLANS.map((x) =>
+        '<button class="plan ' + (p.plan === x.id ? 'sel' : '') + '" onclick="choosePlan(\'' + x.id + '\')">' +
+        (x.best ? '<span class="best">الأوفر</span>' : '') +
+        '<b>' + x.name + '</b>' +
+        '<span class="price">' + fmt(x.price) + '<small> ج.م</small></span>' +
+        '<span class="pnote">' + x.note + '</span>' +
+        '<span class="pdays">' + x.days + ' يوم</span></button>').join('') + '</div>' +
+      '<div class="sec"><h3>طريقة الدفع</h3></div>' +
+      '<div class="methods">' + ['vodafone', 'fawry', 'card'].map((m) => {
+        const mm = methodMeta(m);
+        return '<button class="method ' + (p.method === m ? 'sel' : '') + '" onclick="chooseMethod(\'' + m + '\')">' +
+          '<span class="mi" style="background:' + mm.bg + ';color:' + mm.c + '">' + icon(mm.i, 19) + '</span>' +
+          '<span class="mt"><b>' + mm.t + '</b><span>' + mm.s + '</span></span>' +
+          '<span class="radio ' + (p.method === m ? 'on' : '') + '"></span></button>';
+      }).join('') + '</div>' +
+      PAY_NOTE +
+      '<button class="btn" onclick="payContinue()">متابعة الدفع · ' + fmt(pl.price) + ' ج.م</button>';
+  } else if (p.step === 'vf-phone') {
+    body = methodHead('vodafone') +
+      '<div class="field"><label>رقم محفظة فودافون كاش</label>' +
+      '<input id="vfPhone" inputmode="numeric" maxlength="11" placeholder="01xxxxxxxxx" dir="ltr" autocomplete="off"></div>' +
+      '<div class="progress-note">هيوصلك كود تأكيد على الرقم ده قبل ما الدفع يتم.</div>' +
+      '<button class="btn" style="margin-top:12px" onclick="vfSend()">ابعت كود التأكيد</button>' +
+      PAY_NOTE;
+  } else if (p.step === 'vf-code') {
+    body = methodHead('vodafone') +
+      '<div class="progress-note ok">بعتنالك كود تأكيد على <b><bdi dir="ltr">' + maskPhone(p.wallet) + '</bdi></b></div>' +
+      '<div class="field" style="margin-top:14px"><label>كود التأكيد</label>' +
+      '<input id="vfCode" class="otp" inputmode="numeric" maxlength="4" placeholder="----" dir="ltr" autocomplete="off"></div>' +
+      '<div class="demo-box">كود التجربة: <b dir="ltr">' + p.demoCode + '</b> — في النسخة التجريبية الكود بيظهر هنا بدل الرسالة.</div>' +
+      '<button class="btn" onclick="vfConfirm()">تأكيد ودفع ' + fmt(pl.price) + ' ج.م</button>' +
+      PAY_NOTE;
+  } else if (p.step === 'fawry') {
+    body = methodHead('fawry') +
+      '<div class="refbox"><span>رقم المرجع</span><b class="ref" dir="ltr">' + p.ref + '</b>' +
+        '<div class="subline">المبلغ <b>' + fmt(pl.price) + ' ج.م</b> · الرقم صالح 24 ساعة</div></div>' +
+      '<ul class="steps">' +
+        '<li><i class="n">1</i>افتح تطبيق فوري أو روح أي فرع فوري.</li>' +
+        '<li><i class="n">2</i>اختار «خدمات تعليمية» وبعدها «الأكاديمية».</li>' +
+        '<li><i class="n">3</i>ادخل رقم المرجع <b><bdi dir="ltr">' + p.ref + '</bdi></b> وادفع ' + fmt(pl.price) + ' ج.م.</li>' +
+        '<li><i class="n">4</i>ارجع هنا واضغط «أنا دفعت».</li></ul>' +
+      '<button class="btn ghost" onclick="copyRef()">نسخ رقم المرجع</button>' +
+      '<button class="btn" style="margin-top:10px" onclick="completePay(\'فوري\')">أنا دفعت</button>' +
+      PAY_NOTE;
+  } else if (p.step === 'card') {
+    body = methodHead('card') +
+      '<div class="field"><label>رقم الكارت</label>' +
+      '<input id="ccNum" inputmode="numeric" maxlength="19" placeholder="0000 0000 0000 0000" dir="ltr" autocomplete="off" oninput="fmtCard(this)"></div>' +
+      '<div class="field2">' +
+        '<div class="field"><label>تاريخ الانتهاء</label><input id="ccExp" inputmode="numeric" maxlength="5" placeholder="MM/YY" dir="ltr" autocomplete="off" oninput="fmtExp(this)"></div>' +
+        '<div class="field"><label>CVV</label><input id="ccCvv" inputmode="numeric" maxlength="3" placeholder="123" dir="ltr" autocomplete="off"></div>' +
+      '</div>' +
+      '<div class="field"><label>الاسم على الكارت</label><input id="ccName" placeholder="AHMED MAHMOUD" dir="ltr" autocomplete="off"></div>' +
+      '<div class="demo-box">نسخة تجريبية: استخدم أي أرقام — مثلاً <b dir="ltr">4242 4242 4242 4242</b> وتاريخ <b dir="ltr">12/29</b> و CVV <b dir="ltr">123</b>.</div>' +
+      '<button class="btn" onclick="cardPay()">ادفع ' + fmt(pl.price) + ' ج.م</button>' +
+      PAY_NOTE;
+  } else {
+    body = '<div class="paydone"><div class="doneicon">' + icon('check', 34) + '</div>' +
+      '<h2>تم الاشتراك ✓</h2>' +
+      '<p class="subline">باقة <b>' + planOf(p.plan).name + '</b> — ' + (p.methodLabel || '') + '</p>' +
+      '<div class="receipt">' +
+        '<div class="kv"><span>الباقة</span><b>' + planOf(p.plan).name + ' · ' + planOf(p.plan).days + ' يوم</b></div>' +
+        '<div class="kv"><span>المبلغ</span><b>' + fmt(p.amount) + ' ج.م (دفع تجريبي)</b></div>' +
+        '<div class="kv"><span>طريقة الدفع</span><b>' + (p.methodLabel || '') + '</b></div>' +
+        '<div class="kv"><span>الاشتراك لحد</span><b>' + fmtDate(p.until) + '</b></div>' +
+        '<div class="kv"><span>الحالة</span><b style="color:var(--ok)">مفعّل — الكورسات اتفتحت</b></div>' +
+      '</div>' +
+      '<button class="btn" onclick="tab(\'courses\')">يلا نذاكر — الكورسات اتفتحت</button>' +
+      '<button class="btn ghost" style="margin-top:10px" onclick="tab(\'profile\')">اشتراكي في ملفي</button>' +
+      '<div class="demo-note">مفيش أي مبلغ حقيقي اتخصم — دي نسخة تجريبية للعرض</div></div>';
+  }
+  return '<div class="screen">' +
+    '<div class="topbar"><button class="iconbtn back" onclick="payBack()">›</button>' +
+      '<h2>' + (p.step === 'done' ? 'تم الاشتراك' : 'اشتراكك') + '</h2><span style="width:40px"></span></div>' +
+    body + '</div>';
 };
 
 /* ---------------- actions ---------------- */
