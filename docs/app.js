@@ -149,7 +149,7 @@ SCREENS.login = function () {
     '<form onsubmit="startDemo(event)">' +
       '<input id="nm" value="' + esc(S.name) + '" placeholder="اكتب اسمك" autocomplete="off">' +
       '<button class="btn" type="submit">ابدأ التجربة</button>' +
-      '<div class="note">نسخة تجريبية للعرض · بيانات نموذجية فقط</div>' +
+      '<div class="note">نسخة تجريبية للعرض — مفيش تسجيل دخول<br>دوس «ابدأ التجربة» وهتدخل على طول باسم الطالب</div>' +
     '</form></div>';
 };
 function startDemo(e) {
