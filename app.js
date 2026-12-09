@@ -1,0 +1,588 @@
+/* ================= المنصة (نسخة عرض تجريبية) ================= */
+
+const app = document.getElementById('app');
+
+const S = {
+  screen: 'login',
+  view: 'home',
+  name: STUDENT.name,
+  points: STUDENT.points,
+  subjectId: null,
+  lectureId: null,
+  examId: null,
+  tab: 'lectures',
+  answers: [],
+  qi: 0,
+  timeLeft: 0,
+  timer: null,
+  lastResult: null,
+  mistakes: SEED_MISTAKES.slice(),
+  certs: SEED_CERTIFICATES.slice(),
+  done: {},
+  certId: null,
+  startedAt: null
+};
+
+/* ---------------- helpers ---------------- */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const subj = (id) => SUBJECTS.find((s) => s.id === id);
+const fmt = (n) => new Intl.NumberFormat('en-US').format(n);
+const mmss = (s) => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+
+function levelOf(points) {
+  const size = 160;
+  const level = Math.floor(points / size) + 1;
+  const inLevel = points % size;
+  return { level, inLevel, size, pct: inLevel / size, left: size - inLevel };
+}
+function isDone(s, lec) {
+  return S.done[lec.id] !== undefined ? S.done[lec.id] : !!lec.done;
+}
+function subjectProgress(s) {
+  const total = s.lectures.length;
+  const done = s.lectures.filter((l) => isDone(s, l)).length;
+  return { done, total, pct: total ? done / total : 0 };
+}
+function totalDoneLectures() {
+  let n = 0;
+  SUBJECTS.forEach((s) => s.lectures.forEach((l) => { if (isDone(s, l)) n++; }));
+  return n;
+}
+function rankOf() {
+  const all = LEADERBOARD.concat([{ name: S.name, points: S.points, me: true }]).sort((a, b) => b.points - a.points);
+  return { list: all, rank: all.findIndex((x) => x.me) + 1, total: all.length };
+}
+function initials(name) {
+  const p = name.trim().split(/\s+/);
+  return (p[0] || '؟')[0] + (p[1] ? p[1][0] : '');
+}
+const AV = ['#0f766e', '#7c5cd6', '#c2410c', '#1d4ed8', '#0b4f4a', '#9a6512', '#be185d', '#0e7490'];
+const avColor = (n) => AV[Math.abs([...String(n)].reduce((a, c) => a + c.charCodeAt(0), 0)) % AV.length];
+
+function toast(msg) {
+  let t = $('#toast');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; document.body.appendChild(t); }
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+function ring(pct, level, size = 62) {
+  const r = (size - 8) / 2, c = 2 * Math.PI * r, cx = size / 2;
+  return '<div class="ring" style="width:' + size + 'px;height:' + size + 'px">' +
+    '<svg width="' + size + '" height="' + size + '">' +
+    '<circle cx="' + cx + '" cy="' + cx + '" r="' + r + '" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="5"/>' +
+    '<circle cx="' + cx + '" cy="' + cx + '" r="' + r + '" fill="none" stroke="#f2b04a" stroke-width="5" stroke-linecap="round" ' +
+    'stroke-dasharray="' + c.toFixed(1) + '" stroke-dashoffset="' + (c * (1 - pct)).toFixed(1) + '"/></svg>' +
+    '<div class="lvl">' + level + '<small>مستوى</small></div></div>';
+}
+
+function scoreRing(pct) {
+  const size = 150, r = (size - 14) / 2, c = 2 * Math.PI * r, cx = size / 2;
+  const color = pct >= 0.5 ? '#0f766e' : '#d0503f';
+  return '<div class="score" style="width:' + size + 'px;height:' + size + 'px">' +
+    '<svg width="' + size + '" height="' + size + '">' +
+    '<circle cx="' + cx + '" cy="' + cx + '" r="' + r + '" fill="none" stroke="#eef4f3" stroke-width="12"/>' +
+    '<circle cx="' + cx + '" cy="' + cx + '" r="' + r + '" fill="none" stroke="' + color + '" stroke-width="12" stroke-linecap="round" ' +
+    'stroke-dasharray="' + c.toFixed(1) + '" stroke-dashoffset="' + (c * (1 - pct)).toFixed(1) + '"/></svg>' +
+    '<div class="v">' + Math.round(pct * 100) + '%<small>النتيجة</small></div></div>';
+}
+
+/* ---------------- navigation ---------------- */
+function go(screen, extra) {
+  clearInterval(S.timer); S.timer = null;
+  if (extra) Object.assign(S, extra);
+  S.screen = screen;
+  window.scrollTo({ top: 0 });
+  render();
+}
+function tab(view) {
+  S.view = view;
+  go(view === 'profile' ? 'profile' : view);
+}
+function openSubject(id) { S.subjectId = id; S.tab = 'lectures'; go('course'); }
+function openLecture(id) { S.lectureId = id; go('lecture'); }
+
+/* ---------------- screens ---------------- */
+const SCREENS = {};
+
+SCREENS.login = function () {
+  return '<div class="login">' +
+    '<div class="brand">' +
+      '<div class="logo">م</div>' +
+      '<h1>' + esc(CONFIG.school) + '</h1>' +
+      '<div class="tag">' + esc(CONFIG.tagline) + '</div>' +
+    '</div>' +
+    '<div class="feats">' +
+      '<div class="feat"><span class="i">▶</span> محاضرات بالفيديو مع متابعة نسبة المشاهدة</div>' +
+      '<div class="feat"><span class="i">✓</span> امتحانات بتصحيح فوري وبنك أخطاء ذكي</div>' +
+      '<div class="feat"><span class="i">🏅</span> نقاط ومستويات ومتصدرين أسبوعي وشهادة إتمام</div>' +
+    '</div>' +
+    '<form onsubmit="startDemo(event)">' +
+      '<input id="nm" value="' + esc(S.name) + '" placeholder="اكتب اسمك" autocomplete="off">' +
+      '<button class="btn" type="submit">ابدأ التجربة</button>' +
+      '<div class="note">نسخة تجريبية للعرض · بيانات نموذجية فقط</div>' +
+    '</form></div>';
+};
+function startDemo(e) {
+  e.preventDefault();
+  const v = ($('#nm') && $('#nm').value || '').trim();
+  S.name = v || STUDENT.name;
+  S.view = 'home';
+  go('home');
+}
+
+SCREENS.home = function () {
+  const lv = levelOf(S.points), rk = rankOf();
+  const resume = subj('math').lectures.find((l) => !isDone(subj('math'), l));
+  return '<div class="screen">' +
+    '<div class="topbar"><div class="avatar" style="width:40px;height:40px;font-size:15px">' + esc(initials(S.name)) + '</div>' +
+      '<h2>' + esc(CONFIG.school) + '</h2>' +
+      '<button class="iconbtn" onclick="tab(\'profile\')">👤</button></div>' +
+
+    '<div class="hero">' +
+      '<div class="hero-top">' + ring(lv.pct, lv.level) +
+        '<div><h1>أهلاً، ' + esc(S.name.split(' ')[0]) + '</h1>' +
+        '<div class="sub">فاضل ' + fmt(lv.left) + ' نقطة للمستوى ' + (lv.level + 1) + '</div></div></div>' +
+      '<div class="hero-stats">' +
+        '<div class="stat"><b>' + fmt(S.points) + '</b><span>نقطة</span></div>' +
+        '<div class="stat"><b>#' + rk.rank + '</b><span>ترتيبك</span></div>' +
+        '<div class="stat"><b>' + totalDoneLectures() + '</b><span>محاضرة مكتملة</span></div>' +
+      '</div></div>' +
+
+    '<div class="ann"><b>📢 ' + esc(ANNOUNCEMENT.title) + '</b><p>' + esc(ANNOUNCEMENT.body) + '</p></div>' +
+
+    (resume ? '<div class="sec"><h3>أكمل من حيث توقفت</h3></div>' +
+      '<div class="resume" onclick="openSubject(\'math\');openLecture(\'' + resume.id + '\')">' +
+        '<div class="thumb"><i>▶</i></div>' +
+        '<div class="t"><b>' + esc(resume.title) + '</b><span>الرياضيات · ' + resume.dur + '</span></div>' +
+        '<div class="chev">‹</div></div>' : '') +
+
+    '<div class="sec"><h3>موادك</h3><span class="link" onclick="tab(\'courses\')">كل المواد</span></div>' +
+    '<div class="grid2">' + SUBJECTS.map((s) => {
+      const p = subjectProgress(s);
+      return '<div class="subj" onclick="openSubject(\'' + s.id + '\')">' +
+        '<div class="ic" style="background:' + s.soft + ';color:' + s.color + '">' + s.glyph + '</div>' +
+        '<b>' + esc(s.name) + '</b><small>' + esc(s.teacher) + '</small>' +
+        '<div class="bar"><i style="width:' + Math.round(p.pct * 100) + '%"></i></div>' +
+        '<div class="pct"><span>' + p.done + ' من ' + p.total + ' محاضرة</span><span>' + Math.round(p.pct * 100) + '%</span></div></div>';
+    }).join('') + '</div>' +
+
+    '<div class="sec"><h3>أدواتك</h3></div>' +
+    '<div class="rows">' +
+      '<div class="row" onclick="go(\'mistakes\')"><div class="ic">✗</div><div class="t"><b>بنك الأخطاء</b>' +
+        '<span>' + S.mistakes.length + ' سؤال محتاج مراجعة</span></div><div class="chev">‹</div></div>' +
+      '<div class="row" onclick="go(\'certs\')"><div class="ic">🎓</div><div class="t"><b>شهاداتك</b>' +
+        '<span>' + S.certs.length + ' شهادة إتمام</span></div><div class="chev">‹</div></div>' +
+      '<div class="row" onclick="go(\'plan\')"><div class="ic">🗓</div><div class="t"><b>جدول المذاكرة</b>' +
+        '<span>خطة الأسبوع كاملة</span></div><div class="chev">‹</div></div>' +
+    '</div>' +
+    '<div class="demo-note">نسخة تجريبية للعرض — كل الأسماء والبيانات هنا نموذجية</div>' +
+    '</div>';
+};
+
+SCREENS.courses = function () {
+  return '<div class="screen">' +
+    '<div class="topbar"><h2>الكورسات</h2><span style="width:40px"></span><span style="width:40px"></span></div>' +
+    '<div class="rows">' + SUBJECTS.map((s) => {
+      const p = subjectProgress(s);
+      return '<div class="row" onclick="openSubject(\'' + s.id + '\')">' +
+        '<div class="ic" style="background:' + s.soft + ';color:' + s.color + '">' + s.glyph + '</div>' +
+        '<div class="t"><b>' + esc(s.name) + '</b><span>' + esc(s.teacher) + ' · ' + p.done + '/' + p.total + ' محاضرة</span>' +
+        '<div class="bar" style="margin-top:6px"><i style="width:' + Math.round(p.pct * 100) + '%"></i></div></div>' +
+        '<div class="chev">‹</div></div>';
+    }).join('') + '</div></div>';
+};
+
+SCREENS.course = function () {
+  const s = subj(S.subjectId), p = subjectProgress(s);
+  const tabs = [['lectures', 'المحاضرات'], ['exams', 'الامتحانات'], ['files', 'الملفات']];
+  let body = '';
+  if (S.tab === 'lectures') {
+    body = '<div class="rows">' + s.lectures.map((l, i) => {
+      const done = isDone(s, l);
+      return '<div class="row ' + (done ? 'done' : '') + '" onclick="openLecture(\'' + l.id + '\')">' +
+        '<div class="ic">' + (done ? '✓' : '▶') + '</div>' +
+        '<div class="t"><b>' + (i + 1) + '. ' + esc(l.title) + '</b><span>' + l.dur + (done ? ' · تمت' : ' · فيديو') + '</span></div>' +
+        '<div class="chev">‹</div></div>';
+    }).join('') + '</div>';
+  } else if (S.tab === 'exams') {
+    body = s.exams.map((e) => '<div class="rows" style="margin-bottom:12px"><div class="row" onclick="startExam(\'' + e.id + '\')">' +
+      '<div class="ic" style="background:' + s.soft + ';color:' + s.color + '">✎</div>' +
+      '<div class="t"><b>' + esc(e.title) + '</b><span>' + e.questions.length + ' سؤال · ' + e.minutes + ' دقائق · ' + e.attempts + ' محاولات</span></div>' +
+      '<div class="chev">‹</div></div></div>').join('');
+  } else {
+    body = '<div class="rows">' + s.files.map((f) => '<div class="row" onclick="toast(\'الملفات بتفتح في المنصة الكاملة\')">' +
+      '<div class="ic">📄</div><div class="t"><b>' + esc(f.title) + '</b><span>' + f.size + '</span></div>' +
+      '<div class="chev">‹</div></div>').join('') + '</div>';
+  }
+  return '<div class="screen">' +
+    '<div class="topbar"><button class="iconbtn back" onclick="tab(\'courses\')">›</button>' +
+      '<h2>' + esc(s.name) + '</h2><span style="width:40px"></span></div>' +
+    '<div class="resume" style="margin-bottom:6px">' +
+      '<div class="ic" style="width:44px;height:44px;border-radius:14px;background:' + s.soft + ';color:' + s.color +
+        ';display:grid;place-items:center;font-weight:700">' + s.glyph + '</div>' +
+      '<div class="t"><b>' + esc(s.teacher) + '</b><span>' + p.done + ' من ' + p.total + ' محاضرة · ' +
+        Math.round(p.pct * 100) + '%</span></div>' +
+      '<button class="btn small ghost" onclick="go(\'certs\')">شهادتك</button></div>' +
+    '<div class="tabs">' + tabs.map((t) => '<button class="' + (S.tab === t[0] ? 'on' : '') +
+      '" onclick="S.tab=\'' + t[0] + '\';render()">' + t[1] + '</button>').join('') + '</div>' +
+    body + '</div>';
+};
+
+SCREENS.lecture = function () {
+  const s = subj(S.subjectId);
+  const l = s.lectures.find((x) => x.id === S.lectureId);
+  const done = isDone(s, l);
+  const idx = s.lectures.findIndex((x) => x.id === l.id);
+  const next = s.lectures[idx + 1];
+  return '<div class="screen">' +
+    '<div class="topbar"><button class="iconbtn back" onclick="openSubject(\'' + s.id + '\')">›</button>' +
+      '<h2>' + esc(s.name) + '</h2><span style="width:40px"></span></div>' +
+    '<div class="player"><video id="vid" controls playsinline preload="metadata" poster="assets/poster.jpg" src="assets/lecture.mp4"></video>' +
+      '<div class="badge">' + (done ? '✓ تمت المشاهدة' : 'محاضرة مسجلة') + '</div></div>' +
+    '<div class="lec-meta"><h1>' + esc(l.title) + '</h1>' +
+      '<div class="m"><span>المدرس: <b>' + esc(s.teacher) + '</b></span><span>المدة: <b>' + l.dur + '</b></span>' +
+      '<span>النقاط: <b>+15</b></span></div></div>' +
+    '<div class="progress-note" id="pnote">' +
+      (done ? '✓ خلصت المحاضرة دي واتحسبت نقاطها.' : 'شوف الفيديو للآخر عشان تتحسب لك نقاط المحاضرة وتتحسب في تقدمك.') +
+      '<br><span style="opacity:.7;font-size:11.5px">الفيديو ده عيّنة من نسخة العرض التجريبية.</span></div>' +
+    '<div style="margin-top:16px;display:flex;flex-direction:column;gap:10px">' +
+      (next ? '<button class="btn" onclick="openLecture(\'' + next.id + '\')">الدرس التالي</button>' : '') +
+      '<button class="btn ghost" onclick="finishLecture()">' + (done ? 'تمت بالفعل ✓' : 'خلصت المحاضرة (+15 نقطة)') + '</button>' +
+    '</div></div>';
+};
+
+SCREENS.examIntro = function () { return SCREENS.examQ(); };
+
+function startExam(id) {
+  let exam = null, subject = null;
+  SUBJECTS.forEach((s) => s.exams.forEach((e) => { if (e.id === id) { exam = e; subject = s; } }));
+  S.examId = id; S.subjectId = subject.id;
+  S.answers = new Array(exam.questions.length).fill(null);
+  S.qi = 0; S.timeLeft = exam.minutes * 60; S.startedAt = Date.now();
+  go('exam');
+}
+
+function currentExam() {
+  let exam = null;
+  SUBJECTS.forEach((s) => s.exams.forEach((e) => { if (e.id === S.examId) exam = e; }));
+  return exam;
+}
+
+SCREENS.exam = function () {
+  const exam = currentExam(), q = exam.questions[S.qi];
+  const letters = ['أ', 'ب', 'ج', 'د'];
+  if (!S.timer) {
+    S.timer = setInterval(() => {
+      S.timeLeft--;
+      const t = $('#timer');
+      if (t) {
+        t.textContent = mmss(Math.max(S.timeLeft, 0));
+        if (S.timeLeft <= 60) t.classList.add('low');
+      }
+      if (S.timeLeft <= 0) { clearInterval(S.timer); S.timer = null; submitExam(); }
+    }, 1000);
+  }
+  return '<div class="screen">' +
+    '<div class="topbar"><button class="iconbtn back" onclick="cancelExam()">›</button>' +
+      '<h2>' + esc(exam.title) + '</h2><span style="width:40px"></span></div>' +
+    '<div class="qhead"><span>سؤال ' + (S.qi + 1) + ' من ' + exam.questions.length + '</span>' +
+      '<span class="timer" id="timer">' + mmss(S.timeLeft) + '</span></div>' +
+    '<div class="bar" style="margin-bottom:14px"><i style="width:' + Math.round(((S.qi) / exam.questions.length) * 100) + '%"></i></div>' +
+    '<div class="qcard"><div class="qnum">اختر الإجابة الصحيحة</div>' +
+      '<h2>' + esc(q.q) + '</h2>' +
+      q.options.map((o, i) => '<button class="opt ' + (S.answers[S.qi] === i ? 'sel' : '') + '" onclick="pick(' + i + ')">' +
+        '<span class="k">' + letters[i] + '</span><span>' + esc(o) + '</span></button>').join('') +
+    '</div>' +
+    '<div style="margin-top:16px;display:flex;gap:10px">' +
+      (S.qi > 0 ? '<button class="btn ghost" onclick="prevQ()">السابق</button>' : '') +
+      '<button class="btn" onclick="nextQ()">' + (S.qi === exam.questions.length - 1 ? 'سلّم الامتحان' : 'التالي') + '</button>' +
+    '</div></div>';
+};
+
+function pick(i) { S.answers[S.qi] = i; render(); }
+function nextQ() {
+  const exam = currentExam();
+  if (S.answers[S.qi] === null) { toast('اختر إجابة الأول'); return; }
+  if (S.qi === exam.questions.length - 1) return submitExam();
+  S.qi++; render();
+}
+function prevQ() { if (S.qi > 0) { S.qi--; render(); } }
+function cancelExam() {
+  clearInterval(S.timer); S.timer = null;
+  const exam = currentExam();
+  if (S.answers.some((a) => a !== null) && !confirmLeave()) return;
+  openSubject(S.subjectId);
+}
+function confirmLeave() { return true; }
+
+function submitExam() {
+  clearInterval(S.timer); S.timer = null;
+  const exam = currentExam();
+  let correct = 0;
+  const rows = exam.questions.map((q, i) => {
+    const ok = S.answers[i] === q.correct;
+    if (ok) correct++;
+    else S.mistakes.push({
+      subject: subj(S.subjectId).name, exam: exam.title, q: q.q,
+      chosen: q.options[S.answers[i]] || 'لم تُجب', correct: q.options[q.correct], why: q.why
+    });
+    return { q, ok, chosen: S.answers[i] };
+  });
+  const pct = correct / exam.questions.length;
+  const gain = Math.round(pct * 60) + (pct >= 0.5 ? 20 : 0);
+  S.points += gain;
+  const passed = pct >= 0.5;
+  if (passed) {
+    const s = subj(S.subjectId);
+    if (!S.certs.some((c) => c.subject === s.name && c.exam === exam.title)) {
+      S.certs.push({
+        id: 'cert-' + exam.id + '-' + Date.now(), subject: s.name, title: exam.title,
+        date: new Date().toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }),
+        pct: Math.round(pct * 100), exam: exam.title
+      });
+    }
+  }
+  S.lastResult = { rows, correct, total: exam.questions.length, pct, gain, passed, exam: exam.title };
+  go('result');
+}
+
+SCREENS.result = function () {
+  const r = S.lastResult;
+  return '<div class="screen">' +
+    '<div class="topbar"><h2>نتيجة الامتحان</h2><span style="width:40px"></span><span style="width:40px"></span></div>' +
+    '<div class="result">' + scoreRing(r.pct) +
+      '<div class="plus">+' + r.gain + ' نقطة</div>' +
+      '<p style="font-size:13px;color:var(--muted)">جاوبت ' + r.correct + ' صح من ' + r.total + ' · ' +
+        esc(r.exam) + '</p></div>' +
+    (r.passed ? '<div class="progress-note ok">🎓 مبروك! شهادة إتمام الامتحان ده اتضافت لشهاداتك.</div>' : '') +
+    '<div class="sec"><h3>مراجعة الإجابات</h3></div>' +
+    '<div class="rows">' + r.rows.map((row, i) => '<div class="row" style="align-items:flex-start">' +
+      '<div class="ic" style="background:' + (row.ok ? '#e8f6f0;color:#12805f' : '#fdf1ef;color:#d0503f') + '">' +
+        (row.ok ? '✓' : '✗') + '</div>' +
+      '<div class="t"><b>' + esc(row.q.q) + '</b>' +
+        '<span>إجابتك: ' + esc(row.q.options[row.chosen] || 'لم تُجب') + '</span>' +
+        (row.ok ? '' : '<div class="explain">الإجابة الصح: <b>' + esc(row.q.options[row.q.correct]) + '</b><br>' + esc(row.q.why) + '</div>') +
+      '</div></div>').join('') + '</div>' +
+    '<div style="margin-top:16px;display:flex;flex-direction:column;gap:10px">' +
+      '<button class="btn" onclick="go(\'mistakes\')">راجع بنك الأخطاء</button>' +
+      '<button class="btn ghost" onclick="openSubject(\'' + S.subjectId + '\')">رجوع للمادة</button>' +
+    '</div></div>';
+};
+
+SCREENS.mistakes = function () {
+  return '<div class="screen">' +
+    '<div class="topbar"><button class="iconbtn back" onclick="tab(\'home\')">›</button><h2>بنك الأخطاء</h2><span style="width:40px"></span></div>' +
+    '<p style="font-size:12.5px;color:var(--muted);margin-bottom:12px">الأسئلة اللي جاوبت عليها غلط. لما تجاوبها صح في محاولة جديدة بتتشال من هنا.</p>' +
+    (S.mistakes.length ? S.mistakes.map((m) => '<div class="rows" style="margin-bottom:12px"><div class="row" style="align-items:flex-start">' +
+      '<div class="ic" style="background:#fdf1ef;color:#d0503f">✗</div>' +
+      '<div class="t"><b>' + esc(m.q) + '</b><span>' + esc(m.subject) + ' · ' + esc(m.exam) + '</span>' +
+      '<div class="explain">إجابتك: ' + esc(m.chosen) + '<br>الإجابة الصح: <b>' + esc(m.correct) + '</b><br>' + esc(m.why) + '</div>' +
+      '</div></div></div>').join('') : '<div class="empty">مفيش أخطاء محفوظة 👌</div>') +
+    '</div>';
+};
+
+SCREENS.leaderboard = function () {
+  const { list, rank } = rankOf();
+  const top = list.slice(0, 3);
+  const order = [top[1], top[0], top[2]];
+  return '<div class="screen">' +
+    '<div class="topbar"><h2>المتصدرين</h2><span style="width:40px"></span><span style="width:40px"></span></div>' +
+    '<p style="font-size:12.5px;color:var(--muted);text-align:center;margin-bottom:6px">ترتيب الأسبوع · بيتصفّر كل يوم سبت</p>' +
+    '<div class="podium">' + order.map((p, i) => {
+      const place = list.indexOf(p) + 1;
+      return '<div class="pod ' + (place === 1 ? 'p1' : '') + '">' +
+        '<div class="av" style="background:' + avColor(p.name) + '">' + esc(initials(p.name)) + '</div>' +
+        '<b>' + esc(p.name) + '</b><span>' + fmt(p.points) + ' نقطة</span>' +
+        '<div style="font-size:18px;margin-top:2px">' + ['🥇', '🥈', '🥉'][place - 1] + '</div></div>';
+    }).join('') + '</div>' +
+    '<div class="rows">' + list.map((p, i) => '<div class="rank-row ' + (p.me ? 'me' : '') + '">' +
+      '<div class="n">' + (i + 1) + '</div>' +
+      '<div class="av" style="background:' + avColor(p.name) + '">' + esc(initials(p.name)) + '</div>' +
+      '<b>' + esc(p.name) + (p.me ? ' (أنت)' : '') + '</b><span>' + fmt(p.points) + '</span></div>').join('') + '</div>' +
+    '<div class="demo-note">أسماء ونتائج نموذجية للعرض</div></div>';
+};
+
+SCREENS.certs = function () {
+  return '<div class="screen">' +
+    '<div class="topbar"><button class="iconbtn back" onclick="tab(\'home\')">›</button><h2>شهاداتك</h2><span style="width:40px"></span></div>' +
+    (S.certs.length ? S.certs.map((c) => '<div class="rows" style="margin-bottom:12px"><div class="row" onclick="openCert(\'' + c.id + '\')">' +
+      '<div class="ic" style="background:#fdf6e6;color:#9a6512">🎓</div>' +
+      '<div class="t"><b>' + esc(c.subject) + ' — ' + esc(c.title) + '</b><span>' + esc(c.date) + ' · ' + c.pct + '%</span></div>' +
+      '<div class="chev">‹</div></div></div>').join('') : '<div class="empty">لسه مفيش شهادات</div>') +
+    '<div class="progress-note" style="margin-top:6px">الشهادة بتتفتح لما تنجح في امتحان المادة بنسبة 50% أو أكتر.</div></div>';
+};
+
+function openCert(id) { S.certId = id; go('cert'); }
+
+SCREENS.cert = function () {
+  const c = S.certs.find((x) => x.id === S.certId) || S.certs[0];
+  return '<div class="screen">' +
+    '<div class="topbar"><button class="iconbtn back" onclick="go(\'certs\')">›</button><h2>شهادة إتمام</h2><span style="width:40px"></span></div>' +
+    '<div class="cert-wrap"><div class="cert">' +
+      '<div class="seal">🎓</div>' +
+      '<h3>' + esc(CONFIG.school) + '</h3>' +
+      '<p style="margin-top:6px">تشهد الأكاديمية بأن الطالب</p>' +
+      '<div class="who">' + esc(S.name) + '</div>' +
+      '<p>قد أتمّ بنجاح</p>' +
+      '<div class="course">' + esc(c.subject) + ' — ' + esc(c.title) + '</div>' +
+      '<p>بنتيجة ' + c.pct + '% · بتاريخ ' + esc(c.date) + '</p>' +
+      '<div class="sig"><span>التوقيع: ' + esc(CONFIG.school) + '</span><span>رقم الشهادة: ' +
+        esc(String(c.id).slice(-6).toUpperCase()) + '</span></div>' +
+    '</div></div>' +
+    '<div style="margin-top:16px;display:flex;flex-direction:column;gap:10px">' +
+      '<button class="btn" onclick="downloadCert()">تحميل الشهادة كصورة</button>' +
+      '<button class="btn ghost" onclick="go(\'certs\')">كل الشهادات</button></div>' +
+    '<div class="demo-note">الشهادة نموذجية للعرض</div></div>';
+};
+
+SCREENS.plan = function () {
+  return '<div class="screen">' +
+    '<div class="topbar"><button class="iconbtn back" onclick="tab(\'home\')">›</button><h2>جدول المذاكرة</h2><span style="width:40px"></span></div>' +
+    '<p style="font-size:12.5px;color:var(--muted);margin-bottom:12px">خطة أسبوعية مقترحة على حسب موادك ومواعيد امتحاناتك.</p>' +
+    PLAN.map((d) => '<div class="plan-day"><h4>' + esc(d.day) + '<span>' + d.items.length + ' جلسة</span></h4><ul>' +
+      d.items.map((it) => '<li><i style="background:' + it.color + '"></i>' + esc(it.t) + '<time>' + esc(it.at) + '</time></li>').join('') +
+      '</ul></div>').join('') +
+    '<button class="btn" style="margin-top:6px" onclick="downloadPlan()">تحميل الجدول كصورة</button></div>';
+};
+
+SCREENS.profile = function () {
+  const lv = levelOf(S.points), rk = rankOf();
+  return '<div class="screen">' +
+    '<div class="topbar"><h2>ملفي</h2><span style="width:40px"></span><span style="width:40px"></span></div>' +
+    '<div class="prof-top"><div class="avatar">' + esc(initials(S.name)) + '</div>' +
+      '<div style="flex:1"><b>' + esc(S.name) + '</b><span>المستوى ' + lv.level + ' · ' + fmt(S.points) + ' نقطة · ترتيبك ' + rk.rank + '</span>' +
+      '<div class="bar" style="margin-top:8px"><i style="width:' + Math.round(lv.pct * 100) + '%"></i></div></div></div>' +
+    '<div class="sec"><h3>تقدمك في المواد</h3></div>' +
+    '<div class="rows">' + SUBJECTS.map((s) => {
+      const p = subjectProgress(s);
+      return '<div class="row" onclick="openSubject(\'' + s.id + '\')">' +
+        '<div class="ic" style="background:' + s.soft + ';color:' + s.color + '">' + s.glyph + '</div>' +
+        '<div class="t"><b>' + esc(s.name) + '</b><span>' + p.done + '/' + p.total + ' محاضرة · ' + Math.round(p.pct * 100) + '%</span></div>' +
+        '<div class="chev">‹</div></div>';
+    }).join('') + '</div>' +
+    '<div class="sec"><h3>تواصل مع الأكاديمية</h3></div>' +
+    '<div class="rows">' +
+      '<div class="row" onclick="window.open(\'https://wa.me/' + CONFIG.whatsapp + '\',\'_blank\')">' +
+        '<div class="ic" style="background:#e7f7ee;color:#12805f">✆</div><div class="t"><b>واتساب</b><span>' + esc(CONFIG.phone) + '</span></div><div class="chev">‹</div></div>' +
+      '<div class="row" onclick="location.href=\'tel:' + CONFIG.phone + '\'">' +
+        '<div class="ic">☎</div><div class="t"><b>اتصال</b><span>' + esc(CONFIG.phone) + '</span></div><div class="chev">‹</div></div>' +
+    '</div>' +
+    '<div class="demo-note">نسخة تجريبية للعرض — الأسماء والدرجات والأرقام نموذجية.<br>' +
+      'لتغيير اسم الأكاديمية أو رقم التواصل: افتح ملف <b>data.js</b> وعدّل أول سطرين.</div></div>';
+};
+
+/* ---------------- actions ---------------- */
+function finishLecture() {
+  const s = subj(S.subjectId);
+  const l = s.lectures.find((x) => x.id === S.lectureId);
+  if (isDone(s, l)) { toast('المحاضرة دي متحسبة بالفعل'); return; }
+  S.done[l.id] = true;
+  S.points += 15;
+  toast('+15 نقطة · المحاضرة اتسجلت في تقدمك');
+  const n = $('#pnote'), b = $('.player .badge');
+  if (S.screen === 'lecture' && n) {
+    n.className = 'progress-note ok';
+    n.innerHTML = '✓ خلصت المحاضرة دي واتحسبت نقاطها (+15 نقطة).<br><span style="opacity:.7;font-size:11.5px">الفيديو ده عيّنة من نسخة العرض التجريبية.</span>';
+    if (b) b.textContent = '✓ تمت المشاهدة';
+  } else { render(); }
+}
+
+/* canvas downloads */
+function loadFonts() {
+  return document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+}
+function downloadCanvas(canvas, filename) {
+  try {
+    const a = document.createElement('a');
+    a.href = canvas.toDataURL('image/png');
+    a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('تم تحميل الصورة');
+  } catch (e) {
+    toast('التحميل مش متاح هنا — افتح الموقع في المتصفح العادي');
+  }
+}
+async function downloadCert() {
+  const c = S.certs.find((x) => x.id === S.certId) || S.certs[0];
+  await loadFonts();
+  const W = 1000, H = 700, cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const x = cv.getContext('2d');
+  x.fillStyle = '#fffdf6'; x.fillRect(0, 0, W, H);
+  x.strokeStyle = '#d8c48a'; x.lineWidth = 6; x.strokeRect(24, 24, W - 48, H - 48);
+  x.strokeStyle = '#ecdfb8'; x.lineWidth = 2; x.strokeRect(40, 40, W - 80, H - 80);
+  x.direction = 'rtl'; x.textAlign = 'center';
+  x.fillStyle = '#0f766e'; x.font = '700 30px Cairo, sans-serif';
+  x.fillText(CONFIG.school, W / 2, 140);
+  x.fillStyle = '#8a6a1f'; x.font = '400 20px Cairo, sans-serif';
+  x.fillText('شهادة إتمام', W / 2, 190);
+  x.fillStyle = '#0d2b2c'; x.font = '400 18px Cairo, sans-serif';
+  x.fillText('تشهد الأكاديمية بأن الطالب', W / 2, 260);
+  x.font = '700 40px Cairo, sans-serif';
+  x.fillText(S.name, W / 2, 320);
+  x.font = '400 18px Cairo, sans-serif';
+  x.fillText('قد أتمّ بنجاح', W / 2, 370);
+  x.fillStyle = '#0f766e'; x.font = '700 26px Cairo, sans-serif';
+  x.fillText(c.subject + ' — ' + c.title, W / 2, 420);
+  x.fillStyle = '#6c8889'; x.font = '400 17px Cairo, sans-serif';
+  x.fillText('بنتيجة ' + c.pct + '% · بتاريخ ' + c.date, W / 2, 470);
+  x.strokeStyle = '#e4dcc2'; x.beginPath(); x.moveTo(150, 560); x.lineTo(420, 560); x.stroke();
+  x.beginPath(); x.moveTo(580, 560); x.lineTo(850, 560); x.stroke();
+  x.fillStyle = '#9aa8a6'; x.font = '400 14px Cairo, sans-serif';
+  x.fillText('توقيع الأكاديمية', 285, 590);
+  x.fillText('رقم الشهادة', 715, 590);
+  downloadCanvas(cv, 'certificate.png');
+}
+async function downloadPlan() {
+  await loadFonts();
+  const W = 900, H = 150 + PLAN.length * 132, cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const x = cv.getContext('2d');
+  x.fillStyle = '#f4f7f8'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#0b4f4a'; x.fillRect(0, 0, W, 110);
+  x.direction = 'rtl'; x.textAlign = 'right';
+  x.fillStyle = '#fff'; x.font = '700 34px Cairo, sans-serif';
+  x.fillText('جدول المذاكرة الأسبوعي', W - 50, 58);
+  x.fillStyle = 'rgba(255,255,255,.75)'; x.font = '400 18px Cairo, sans-serif';
+  x.fillText(CONFIG.school + ' · ' + S.name, W - 50, 88);
+  let y = 140;
+  PLAN.forEach((d) => {
+    x.fillStyle = '#fff'; x.fillRect(40, y, W - 80, 116);
+    x.strokeStyle = '#e4eeed'; x.lineWidth = 2; x.strokeRect(40, y, W - 80, 116);
+    x.fillStyle = '#0d2b2c'; x.font = '700 20px Cairo, sans-serif';
+    x.textAlign = 'right'; x.fillText(d.day, W - 66, y + 36);
+    x.font = '400 16px Cairo, sans-serif'; x.fillStyle = '#264a4b';
+    d.items.forEach((it, i) => {
+      x.fillStyle = it.color; x.beginPath(); x.arc(W - 74, y + 62 + i * 26, 5, 0, 7); x.fill();
+      x.fillStyle = '#264a4b'; x.font = '400 16px Cairo, sans-serif';
+      x.fillText(it.t + '  —  ' + it.at, W - 92, y + 68 + i * 26);
+    });
+    y += 132;
+  });
+  downloadCanvas(cv, 'study-plan.png');
+}
+
+/* ---------------- render ---------------- */
+function navBar() {
+  const items = [['home', 'الرئيسية', '⌂'], ['courses', 'الكورسات', '▤'], ['leaderboard', 'المتصدرين', '★'], ['profile', 'ملفي', '👤']];
+  return '<div class="nav">' + items.map((it) =>
+    '<button class="' + (S.view === it[0] ? 'on' : '') + '" onclick="tab(\'' + it[0] + '\')">' +
+    '<span class="ni">' + it[2] + '</span>' + it[1] + '</button>').join('') + '</div>';
+}
+
+function render() {
+  if (S.screen === 'login') { app.innerHTML = SCREENS.login(); return; }
+  const fn = SCREENS[S.screen] || SCREENS.home;
+  const main = ['home', 'courses', 'leaderboard', 'profile'];
+  app.innerHTML = fn() + (main.includes(S.screen) ? navBar() : '');
+  if (S.screen === 'lecture') {
+    const v = $('#vid');
+    if (v) v.addEventListener('ended', () => finishLecture());
+  }
+}
+
+render();
