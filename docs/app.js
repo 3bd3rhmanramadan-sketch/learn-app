@@ -26,6 +26,32 @@ const S = {
 /* ---------------- helpers ---------------- */
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+const ICONS = {
+  home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M6 10.5V20h12v-9.5"/>',
+  book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v18H6.5A2.5 2.5 0 0 1 4 18.5z"/><path d="M8 3v18"/>',
+  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 5H5v2a3 3 0 0 0 3 3"/><path d="M16 5h3v2a3 3 0 0 1-3 3"/><path d="M12 13v4"/><path d="M9 21h6"/>',
+  user: '<circle cx="12" cy="8" r="3.4"/><path d="M5 20a7 7 0 0 1 14 0"/>',
+  check: '<path d="m5 13 4 4L19 7"/>',
+  play: '<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>',
+  cap: '<path d="M2 9l10-4 10 4-10 4z"/><path d="M6 11.5V17c0 1.5 3 2.5 6 2.5s6-1 6-2.5v-5.5"/>',
+  cal: '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  x: '<path d="m6 6 12 12M18 6 6 18"/>',
+  doc: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/>',
+  pen: '<path d="m4 20 1-4L17 4l3 3L8 19z"/>',
+  phone: '<path d="M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2z"/>',
+  bell: '<path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6z"/><path d="M10 20a2 2 0 0 0 4 0"/>'
+};
+function icon(name, size) {
+  const z = size || 20;
+  return '<svg viewBox="0 0 24 24" width="' + z + '" height="' + z + '" fill="none" stroke="currentColor" ' +
+    'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || '') + '</svg>';
+}
+function rich(t) {
+  return esc(t).replace(/([\u2212(]?[A-Za-z0-9][A-Za-z0-9\u00B2\u00B3+\-=().\/\u00D7\u2212 ]*[A-Za-z0-9\u00B2\u00B3)])/g,
+    '<bdi dir="ltr">$1</bdi>');
+}
+
 const subj = (id) => SUBJECTS.find((s) => s.id === id);
 const fmt = (n) => new Intl.NumberFormat('en-US').format(n);
 const mmss = (s) => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
@@ -116,9 +142,9 @@ SCREENS.login = function () {
       '<div class="tag">' + esc(CONFIG.tagline) + '</div>' +
     '</div>' +
     '<div class="feats">' +
-      '<div class="feat"><span class="i">▶</span> محاضرات بالفيديو مع متابعة نسبة المشاهدة</div>' +
-      '<div class="feat"><span class="i">✓</span> امتحانات بتصحيح فوري وبنك أخطاء ذكي</div>' +
-      '<div class="feat"><span class="i">🏅</span> نقاط ومستويات ومتصدرين أسبوعي وشهادة إتمام</div>' +
+      '<div class="feat"><span class="i">' + icon('play', 15) + '</span> محاضرات بالفيديو مع متابعة نسبة المشاهدة</div>' +
+      '<div class="feat"><span class="i">' + icon('check', 15) + '</span> امتحانات بتصحيح فوري وبنك أخطاء ذكي</div>' +
+      '<div class="feat"><span class="i">' + icon('trophy', 15) + '</span> نقاط ومستويات ومتصدرين أسبوعي وشهادة إتمام</div>' +
     '</div>' +
     '<form onsubmit="startDemo(event)">' +
       '<input id="nm" value="' + esc(S.name) + '" placeholder="اكتب اسمك" autocomplete="off">' +
@@ -138,9 +164,9 @@ SCREENS.home = function () {
   const lv = levelOf(S.points), rk = rankOf();
   const resume = subj('math').lectures.find((l) => !isDone(subj('math'), l));
   return '<div class="screen">' +
-    '<div class="topbar"><div class="avatar" style="width:40px;height:40px;font-size:15px">' + esc(initials(S.name)) + '</div>' +
+    '<div class="topbar"><span style="width:40px"></span>' +
       '<h2>' + esc(CONFIG.school) + '</h2>' +
-      '<button class="iconbtn" onclick="tab(\'profile\')">👤</button></div>' +
+      '<button class="iconbtn" onclick="tab(\'profile\')">' + icon('user') + '</button></div>' +
 
     '<div class="hero">' +
       '<div class="hero-top">' + ring(lv.pct, lv.level) +
@@ -152,11 +178,11 @@ SCREENS.home = function () {
         '<div class="stat"><b>' + totalDoneLectures() + '</b><span>محاضرة مكتملة</span></div>' +
       '</div></div>' +
 
-    '<div class="ann"><b>📢 ' + esc(ANNOUNCEMENT.title) + '</b><p>' + esc(ANNOUNCEMENT.body) + '</p></div>' +
+    '<div class="ann"><b>' + icon('bell', 15) + ' ' + esc(ANNOUNCEMENT.title) + '</b><p>' + esc(ANNOUNCEMENT.body) + '</p></div>' +
 
     (resume ? '<div class="sec"><h3>أكمل من حيث توقفت</h3></div>' +
       '<div class="resume" onclick="openSubject(\'math\');openLecture(\'' + resume.id + '\')">' +
-        '<div class="thumb"><i>▶</i></div>' +
+        '<div class="thumb"><i>' + icon('play', 20) + '</i></div>' +
         '<div class="t"><b>' + esc(resume.title) + '</b><span>الرياضيات · ' + resume.dur + '</span></div>' +
         '<div class="chev">‹</div></div>' : '') +
 
@@ -172,11 +198,11 @@ SCREENS.home = function () {
 
     '<div class="sec"><h3>أدواتك</h3></div>' +
     '<div class="rows">' +
-      '<div class="row" onclick="go(\'mistakes\')"><div class="ic">✗</div><div class="t"><b>بنك الأخطاء</b>' +
+      '<div class="row" onclick="go(\'mistakes\')"><div class="ic">' + icon('x', 17) + '</div><div class="t"><b>بنك الأخطاء</b>' +
         '<span>' + S.mistakes.length + ' سؤال محتاج مراجعة</span></div><div class="chev">‹</div></div>' +
-      '<div class="row" onclick="go(\'certs\')"><div class="ic">🎓</div><div class="t"><b>شهاداتك</b>' +
+      '<div class="row" onclick="go(\'certs\')"><div class="ic">' + icon('cap', 17) + '</div><div class="t"><b>شهاداتك</b>' +
         '<span>' + S.certs.length + ' شهادة إتمام</span></div><div class="chev">‹</div></div>' +
-      '<div class="row" onclick="go(\'plan\')"><div class="ic">🗓</div><div class="t"><b>جدول المذاكرة</b>' +
+      '<div class="row" onclick="go(\'plan\')"><div class="ic">' + icon('cal', 17) + '</div><div class="t"><b>جدول المذاكرة</b>' +
         '<span>خطة الأسبوع كاملة</span></div><div class="chev">‹</div></div>' +
     '</div>' +
     '<div class="demo-note">نسخة تجريبية للعرض — كل الأسماء والبيانات هنا نموذجية</div>' +
@@ -204,18 +230,18 @@ SCREENS.course = function () {
     body = '<div class="rows">' + s.lectures.map((l, i) => {
       const done = isDone(s, l);
       return '<div class="row ' + (done ? 'done' : '') + '" onclick="openLecture(\'' + l.id + '\')">' +
-        '<div class="ic">' + (done ? '✓' : '▶') + '</div>' +
+        '<div class="ic">' + icon(done ? 'check' : 'play', 16) + '</div>' +
         '<div class="t"><b>' + (i + 1) + '. ' + esc(l.title) + '</b><span>' + l.dur + (done ? ' · تمت' : ' · فيديو') + '</span></div>' +
         '<div class="chev">‹</div></div>';
     }).join('') + '</div>';
   } else if (S.tab === 'exams') {
     body = s.exams.map((e) => '<div class="rows" style="margin-bottom:12px"><div class="row" onclick="startExam(\'' + e.id + '\')">' +
-      '<div class="ic" style="background:' + s.soft + ';color:' + s.color + '">✎</div>' +
+      '<div class="ic" style="background:' + s.soft + ';color:' + s.color + '">' + icon('pen', 16) + '</div>' +
       '<div class="t"><b>' + esc(e.title) + '</b><span>' + e.questions.length + ' سؤال · ' + e.minutes + ' دقائق · ' + e.attempts + ' محاولات</span></div>' +
       '<div class="chev">‹</div></div></div>').join('');
   } else {
     body = '<div class="rows">' + s.files.map((f) => '<div class="row" onclick="toast(\'الملفات بتفتح في المنصة الكاملة\')">' +
-      '<div class="ic">📄</div><div class="t"><b>' + esc(f.title) + '</b><span>' + f.size + '</span></div>' +
+      '<div class="ic">' + icon('doc', 16) + '</div><div class="t"><b>' + esc(f.title) + '</b><span>' + f.size + '</span></div>' +
       '<div class="chev">‹</div></div>').join('') + '</div>';
   }
   return '<div class="screen">' +
@@ -293,9 +319,9 @@ SCREENS.exam = function () {
       '<span class="timer" id="timer">' + mmss(S.timeLeft) + '</span></div>' +
     '<div class="bar" style="margin-bottom:14px"><i style="width:' + Math.round(((S.qi) / exam.questions.length) * 100) + '%"></i></div>' +
     '<div class="qcard"><div class="qnum">اختر الإجابة الصحيحة</div>' +
-      '<h2>' + esc(q.q) + '</h2>' +
+      '<h2>' + rich(q.q) + '</h2>' +
       q.options.map((o, i) => '<button class="opt ' + (S.answers[S.qi] === i ? 'sel' : '') + '" onclick="pick(' + i + ')">' +
-        '<span class="k">' + letters[i] + '</span><span>' + esc(o) + '</span></button>').join('') +
+        '<span class="k">' + letters[i] + '</span><span>' + rich(o) + '</span></button>').join('') +
     '</div>' +
     '<div style="margin-top:16px;display:flex;gap:10px">' +
       (S.qi > 0 ? '<button class="btn ghost" onclick="prevQ()">السابق</button>' : '') +
@@ -358,14 +384,14 @@ SCREENS.result = function () {
       '<div class="plus">+' + r.gain + ' نقطة</div>' +
       '<p style="font-size:13px;color:var(--muted)">جاوبت ' + r.correct + ' صح من ' + r.total + ' · ' +
         esc(r.exam) + '</p></div>' +
-    (r.passed ? '<div class="progress-note ok">🎓 مبروك! شهادة إتمام الامتحان ده اتضافت لشهاداتك.</div>' : '') +
+    (r.passed ? '<div class="progress-note ok">' + icon('cap', 16) + ' مبروك! شهادة إتمام الامتحان ده اتضافت لشهاداتك.</div>' : '') +
     '<div class="sec"><h3>مراجعة الإجابات</h3></div>' +
     '<div class="rows">' + r.rows.map((row, i) => '<div class="row" style="align-items:flex-start">' +
       '<div class="ic" style="background:' + (row.ok ? '#e8f6f0;color:#12805f' : '#fdf1ef;color:#d0503f') + '">' +
         (row.ok ? '✓' : '✗') + '</div>' +
-      '<div class="t"><b>' + esc(row.q.q) + '</b>' +
-        '<span>إجابتك: ' + esc(row.q.options[row.chosen] || 'لم تُجب') + '</span>' +
-        (row.ok ? '' : '<div class="explain">الإجابة الصح: <b>' + esc(row.q.options[row.q.correct]) + '</b><br>' + esc(row.q.why) + '</div>') +
+      '<div class="t"><b>' + rich(row.q.q) + '</b>' +
+        '<span>إجابتك: ' + rich(row.q.options[row.chosen] || 'لم تُجب') + '</span>' +
+        (row.ok ? '' : '<div class="explain">الإجابة الصح: <b>' + rich(row.q.options[row.q.correct]) + '</b><br>' + rich(row.q.why) + '</div>') +
       '</div></div>').join('') + '</div>' +
     '<div style="margin-top:16px;display:flex;flex-direction:column;gap:10px">' +
       '<button class="btn" onclick="go(\'mistakes\')">راجع بنك الأخطاء</button>' +
@@ -379,8 +405,8 @@ SCREENS.mistakes = function () {
     '<p style="font-size:12.5px;color:var(--muted);margin-bottom:12px">الأسئلة اللي جاوبت عليها غلط. لما تجاوبها صح في محاولة جديدة بتتشال من هنا.</p>' +
     (S.mistakes.length ? S.mistakes.map((m) => '<div class="rows" style="margin-bottom:12px"><div class="row" style="align-items:flex-start">' +
       '<div class="ic" style="background:#fdf1ef;color:#d0503f">✗</div>' +
-      '<div class="t"><b>' + esc(m.q) + '</b><span>' + esc(m.subject) + ' · ' + esc(m.exam) + '</span>' +
-      '<div class="explain">إجابتك: ' + esc(m.chosen) + '<br>الإجابة الصح: <b>' + esc(m.correct) + '</b><br>' + esc(m.why) + '</div>' +
+      '<div class="t"><b>' + rich(m.q) + '</b><span>' + esc(m.subject) + ' · ' + esc(m.exam) + '</span>' +
+      '<div class="explain">إجابتك: ' + rich(m.chosen) + '<br>الإجابة الصح: <b>' + rich(m.correct) + '</b><br>' + rich(m.why) + '</div>' +
       '</div></div></div>').join('') : '<div class="empty">مفيش أخطاء محفوظة 👌</div>') +
     '</div>';
 };
@@ -410,7 +436,7 @@ SCREENS.certs = function () {
   return '<div class="screen">' +
     '<div class="topbar"><button class="iconbtn back" onclick="tab(\'home\')">›</button><h2>شهاداتك</h2><span style="width:40px"></span></div>' +
     (S.certs.length ? S.certs.map((c) => '<div class="rows" style="margin-bottom:12px"><div class="row" onclick="openCert(\'' + c.id + '\')">' +
-      '<div class="ic" style="background:#fdf6e6;color:#9a6512">🎓</div>' +
+      '<div class="ic" style="background:#fdf6e6;color:#9a6512">' + icon('cap', 17) + '</div>' +
       '<div class="t"><b>' + esc(c.subject) + ' — ' + esc(c.title) + '</b><span>' + esc(c.date) + ' · ' + c.pct + '%</span></div>' +
       '<div class="chev">‹</div></div></div>').join('') : '<div class="empty">لسه مفيش شهادات</div>') +
     '<div class="progress-note" style="margin-top:6px">الشهادة بتتفتح لما تنجح في امتحان المادة بنسبة 50% أو أكتر.</div></div>';
@@ -423,7 +449,7 @@ SCREENS.cert = function () {
   return '<div class="screen">' +
     '<div class="topbar"><button class="iconbtn back" onclick="go(\'certs\')">›</button><h2>شهادة إتمام</h2><span style="width:40px"></span></div>' +
     '<div class="cert-wrap"><div class="cert">' +
-      '<div class="seal">🎓</div>' +
+      '<div class="seal">' + icon('cap', 24) + '</div>' +
       '<h3>' + esc(CONFIG.school) + '</h3>' +
       '<p style="margin-top:6px">تشهد الأكاديمية بأن الطالب</p>' +
       '<div class="who">' + esc(S.name) + '</div>' +
@@ -467,9 +493,9 @@ SCREENS.profile = function () {
     '<div class="sec"><h3>تواصل مع الأكاديمية</h3></div>' +
     '<div class="rows">' +
       '<div class="row" onclick="window.open(\'https://wa.me/' + CONFIG.whatsapp + '\',\'_blank\')">' +
-        '<div class="ic" style="background:#e7f7ee;color:#12805f">✆</div><div class="t"><b>واتساب</b><span>' + esc(CONFIG.phone) + '</span></div><div class="chev">‹</div></div>' +
+        '<div class="ic" style="background:#e7f7ee;color:#12805f">' + icon('phone', 16) + '</div><div class="t"><b>واتساب</b><span>' + esc(CONFIG.phone) + '</span></div><div class="chev">‹</div></div>' +
       '<div class="row" onclick="location.href=\'tel:' + CONFIG.phone + '\'">' +
-        '<div class="ic">☎</div><div class="t"><b>اتصال</b><span>' + esc(CONFIG.phone) + '</span></div><div class="chev">‹</div></div>' +
+        '<div class="ic">' + icon('phone', 16) + '</div><div class="t"><b>اتصال</b><span>' + esc(CONFIG.phone) + '</span></div><div class="chev">‹</div></div>' +
     '</div>' +
     '<div class="demo-note">نسخة تجريبية للعرض — الأسماء والدرجات والأرقام نموذجية.<br>' +
       'لتغيير اسم الأكاديمية أو رقم التواصل: افتح ملف <b>data.js</b> وعدّل أول سطرين.</div></div>';
@@ -568,10 +594,10 @@ async function downloadPlan() {
 
 /* ---------------- render ---------------- */
 function navBar() {
-  const items = [['home', 'الرئيسية', '⌂'], ['courses', 'الكورسات', '▤'], ['leaderboard', 'المتصدرين', '★'], ['profile', 'ملفي', '👤']];
+  const items = [['home', 'الرئيسية', 'home'], ['courses', 'الكورسات', 'book'], ['leaderboard', 'المتصدرين', 'trophy'], ['profile', 'ملفي', 'user']];
   return '<div class="nav">' + items.map((it) =>
     '<button class="' + (S.view === it[0] ? 'on' : '') + '" onclick="tab(\'' + it[0] + '\')">' +
-    '<span class="ni">' + it[2] + '</span>' + it[1] + '</button>').join('') + '</div>';
+    '<span class="ni">' + icon(it[2], 19) + '</span>' + it[1] + '</button>').join('') + '</div>';
 }
 
 function render() {

@@ -259,3 +259,12 @@ button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit
 .sheet h3{font-size:16px;font-weight:700;margin-bottom:4px}
 .sheet p{font-size:13px;color:var(--muted);margin-bottom:14px}
 .dl-img{width:100%;border-radius:14px;border:1px solid var(--line);display:block}
+
+/* icons */
+.row .ic svg,.nav button .ni svg,.feat span.i svg,.resume .thumb i svg,.cert .seal svg,.iconbtn svg{display:block}
+.ann p{text-align:right}
+.ann b{display:flex;align-items:center;gap:6px}
+.row .ic svg{stroke-width:1.9}
+.opt > span:last-child{flex:1;text-align:start}
+bdi{white-space:nowrap}
+.explain bdi{white-space:normal}
