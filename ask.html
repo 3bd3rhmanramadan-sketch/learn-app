@@ -161,6 +161,7 @@
   function watch(p) {
     showWait(p);
     stop();
+    check(p);
     timer = setInterval(function () { check(p); }, 10000);
   }
 
