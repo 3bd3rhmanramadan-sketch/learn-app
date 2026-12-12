@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مساعد المذاكرة | SAT Academy</title>
+<meta name="description" content="اسأل أي سؤال في منهج SAT Academy وجاوبك في لحظتها من كورسات وامتحانات ومواضيع المنصة.">
+<meta name="theme-color" content="#14243d">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/jpeg" href="IMG_20261203_201321_675.jpg">
+<link rel="apple-touch-icon" href="IMG_20261203_201317_229.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#f4f7fb;--card:#fff;--line:#dfe6ef;--text:#14243d;--muted:#5c6b80;--accent:#14243d}
+  @media (prefers-color-scheme: dark){:root{--bg:#0b1420;--card:#111d2c;--line:#22324a;--text:#e8eef6;--muted:#9fb0c6;--accent:#0f9d58}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:"Cairo",system-ui,-apple-system,sans-serif;line-height:1.8}
+  .wrap{max-width:600px;margin:0 auto;padding:18px 16px 70px}
+  .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+  .top a{color:var(--muted);text-decoration:none;font-size:.85rem}
+  .brand{font-weight:900;font-size:1rem}
+  h1{font-size:1.35rem;margin:6px 0 8px;line-height:1.4}
+  .sub{color:var(--muted);font-size:.9rem;margin:0 0 16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:14px}
+  textarea{width:100%;border:1px solid var(--line);background:transparent;color:var(--text);border-radius:12px;padding:12px;font-family:inherit;font-size:1rem;line-height:1.8;resize:vertical}
+  button.go{width:100%;margin-top:10px;border:0;border-radius:12px;padding:13px;font-family:inherit;font-size:1rem;font-weight:800;background:var(--accent);color:#fff;cursor:pointer}
+  button.go:disabled{opacity:.55;cursor:default}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .chip{border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:999px;padding:7px 12px;font-size:.8rem;font-family:inherit;cursor:pointer}
+  .answer p{margin:0 0 10px}
+  .answer p:last-child{margin:0}
+  .err{border-color:#e0a3a3;color:#b03030}
+  .foot{color:var(--muted);font-size:.76rem;text-align:center;margin-top:18px}
+  .skel{height:12px;border-radius:8px;background:linear-gradient(90deg,var(--line),transparent,var(--line));margin-bottom:10px;animation:p 1.2s infinite}
+  @keyframes p{0%{opacity:.5}50%{opacity:1}100%{opacity:.5}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <span class="brand">SAT Academy</span>
+    <a href="index.html">← رجوع للمنصة</a>
+  </div>
+  <h1>اسأل مساعد المذاكرة</h1>
+  <p class="sub">بيجاوب من كورسات وامتحانات ومواضيع المنصة. لو السؤال برّه المنصة، هيشرحلك شرح عام ويقولك إنه عام.</p>
+
+  <div class="card">
+    <textarea id="q" rows="3" maxlength="600" placeholder="مثال: أذاكر Factorising إزاي؟"></textarea>
+    <button class="go" id="go">اسأل</button>
+    <div class="chips">
+      <button class="chip">المنصة فيها شرح للـ Factorising؟</button>
+      <button class="chip">إيه مواضيع امتحان الكيمياء؟</button>
+      <button class="chip">إزاي أحل سؤال زيادة نسبة؟</button>
+      <button class="chip">متأخر في المنهج ومش عارف أذاكر</button>
+    </div>
+  </div>
+
+  <div class="card answer" id="out" style="display:none"></div>
+  <p class="foot">مش بنحفظ سؤالك ولا بنعرض بيانات أي طالب. الأسئلة محدودة بعدد لكل جهاز ولحد يومي.</p>
+</div>
+<script>
+(function () {
+  var API = "https://maktabi-xi.vercel.app/api/ask";
+  var q = document.getElementById("q");
+  var go = document.getElementById("go");
+  var out = document.getElementById("out");
+
+  function render(text) {
+    out.style.display = "block";
+    out.className = "card answer";
+    out.innerHTML = "";
+    text.split(/\n+/).forEach(function (line) {
+      if (!line.trim()) return;
+      var p = document.createElement("p");
+      p.textContent = line;
+      out.appendChild(p);
+    });
+  }
+
+  function ask(text) {
+    var question = (text || q.value || "").trim();
+    if (!question || go.disabled) return;
+    q.value = question;
+    go.disabled = true;
+    go.textContent = "بيفكر…";
+    out.style.display = "block";
+    out.className = "card answer";
+    out.innerHTML = '<div class="skel"></div><div class="skel" style="width:70%"></div>';
+    fetch(API, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ question: question })
+    })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (res) {
+        if (!res.ok) throw new Error((res.d && res.d.error) || "حصلت مشكلة، جرّب تاني.");
+        render(res.d.answer || "");
+      })
+      .catch(function (e) {
+        out.style.display = "block";
+        out.className = "card answer err";
+        out.textContent = e.message || "حصلت مشكلة، جرّب تاني.";
+      })
+      .then(function () {
+        go.disabled = false;
+        go.textContent = "اسأل";
+      });
+  }
+
+  go.addEventListener("click", function () { ask(); });
+  q.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) ask();
+  });
+  Array.prototype.forEach.call(document.querySelectorAll(".chip"), function (c) {
+    c.addEventListener("click", function () { ask(c.textContent); });
+  });
+})();
+</script>
+</body>
+</html>
