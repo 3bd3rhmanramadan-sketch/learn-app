@@ -27,6 +27,9 @@
   textarea{width:100%;border:1px solid var(--line);background:transparent;color:var(--text);border-radius:12px;padding:12px;font-family:inherit;font-size:1rem;line-height:1.8;resize:vertical}
   button.go{width:100%;margin-top:10px;border:0;border-radius:12px;padding:13px;font-family:inherit;font-size:1rem;font-weight:800;background:var(--accent);color:#fff;cursor:pointer}
   button.go:disabled{opacity:.55;cursor:default}
+  input.nm{width:100%;border:1px solid var(--line);background:transparent;color:var(--text);border-radius:12px;padding:10px 12px;font-family:inherit;font-size:.95rem;margin-bottom:8px;box-sizing:border-box}
+  .wait{border-color:var(--accent)}
+  .wait .big{font-weight:800;font-size:1.05rem;margin:6px 0 8px}
   .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
   .chip{border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:999px;padding:7px 12px;font-size:.8rem;font-family:inherit;cursor:pointer}
   .answer p{margin:0 0 10px}
@@ -44,9 +47,10 @@
     <a href="index.html">← رجوع للمنصة</a>
   </div>
   <h1>اسأل مساعد المذاكرة</h1>
-  <p class="sub">بيجاوب من كورسات وامتحانات ومواضيع المنصة. لو السؤال برّه المنصة، هيشرحلك شرح عام ويقولك إنه عام.</p>
+  <p class="sub">اكتب سؤالك والمدرّس هيرد عليك هنا. مفيش رد تلقائي، الرد بييجي من مدرّس حقيقي.</p>
 
   <div class="card">
+    <input id="nm" class="nm" maxlength="40" placeholder="اسمك (اختياري)">
     <textarea id="q" rows="3" maxlength="600" placeholder="مثال: أذاكر Factorising إزاي؟"></textarea>
     <button class="go" id="go">اسأل</button>
     <div class="chips">
@@ -63,11 +67,35 @@
 <script>
 (function () {
   var API = "https://maktabi-xi.vercel.app/api/ask";
+  var KEY = "sat_ask_pending";
+  var TOKENS = "sat_ask_tokens";
+
+  function remember(p) {
+    try {
+      var list = JSON.parse(localStorage.getItem(TOKENS) || "[]").filter(function (x) { return x && x.id && x.token; });
+      var has = list.some(function (x) { return String(x.id) === String(p.id); });
+      if (!has) list.push({ id: String(p.id), token: p.token });
+      localStorage.setItem(TOKENS, JSON.stringify(list.slice(-20)));
+    } catch (e) {}
+  }
+
+  function markSeen(p) {
+    if (!p || !p.id || !p.token) return;
+    try {
+      fetch(API + "/mine", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: p.id, token: p.token })
+      });
+    } catch (e) {}
+  }
   var q = document.getElementById("q");
+  var nm = document.getElementById("nm");
   var go = document.getElementById("go");
   var out = document.getElementById("out");
+  var timer = null;
 
-  function render(text) {
+  function lines(text) {
     out.style.display = "block";
     out.className = "card answer";
     out.innerHTML = "";
@@ -75,8 +103,65 @@
       if (!line.trim()) return;
       var p = document.createElement("p");
       p.textContent = line;
+      var latin = (line.match(/[A-Za-z]/g) || []).length > (line.match(/[\u0600-\u06FF]/g) || []).length;
+      if (latin) {
+        p.setAttribute("dir", "ltr");
+        p.style.textAlign = "left";
+        p.style.fontWeight = "700";
+        p.style.background = "rgba(124,156,255,.10)";
+        p.style.borderRadius = "8px";
+        p.style.padding = "6px 10px";
+      }
       out.appendChild(p);
     });
+  }
+
+  function showWait(p) {
+    out.style.display = "block";
+    out.className = "card answer wait";
+    out.innerHTML = "";
+    var l = document.createElement("div");
+    l.className = "label";
+    l.textContent = "سؤالك رقم #" + p.id;
+    var b = document.createElement("p");
+    b.className = "big";
+    b.textContent = "استنى رد الـ Assistant";
+    var t = document.createElement("p");
+    t.textContent = "الرد هيجي من مدرّس حقيقي، مش من موديل. الصفحة بتتحدّث لوحدها كل ١٠ ثواني، وسيبها مفتوحة أو ارجع عليها من نفس الجهاز.";
+    var btn = document.createElement("button");
+    btn.className = "chip";
+    btn.style.marginTop = "10px";
+    btn.textContent = "شوف لو فيه رد";
+    btn.addEventListener("click", function () { check(p); });
+    out.appendChild(l);
+    out.appendChild(b);
+    out.appendChild(t);
+    out.appendChild(btn);
+  }
+
+  function stop() {
+    if (timer) { clearInterval(timer); timer = null; }
+  }
+
+  function check(p) {
+    if (!p || !p.id || !p.token) return;
+    fetch(API + "?q=" + encodeURIComponent(p.id) + "&t=" + encodeURIComponent(p.token))
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d && d.status === "answered" && d.answer) {
+          stop();
+          markSeen(p);
+          try { localStorage.removeItem(KEY); } catch (e) {}
+          lines(d.answer);
+        }
+      })
+      .catch(function () {});
+  }
+
+  function watch(p) {
+    showWait(p);
+    stop();
+    timer = setInterval(function () { check(p); }, 10000);
   }
 
   function ask(text) {
@@ -84,19 +169,26 @@
     if (!question || go.disabled) return;
     q.value = question;
     go.disabled = true;
-    go.textContent = "بيفكر…";
+    go.textContent = "بيبعت…";
     out.style.display = "block";
     out.className = "card answer";
     out.innerHTML = '<div class="skel"></div><div class="skel" style="width:70%"></div>';
     fetch(API, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ question: question })
+      body: JSON.stringify({ question: question, name: (nm && nm.value) || "" })
     })
       .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
       .then(function (res) {
         if (!res.ok) throw new Error((res.d && res.d.error) || "حصلت مشكلة، جرّب تاني.");
-        render(res.d.answer || "");
+        if (res.d && res.d.pending) {
+          var p = { id: res.d.id, token: res.d.token, question: res.d.question || question };
+          remember(p);
+          try { localStorage.setItem(KEY, JSON.stringify(p)); } catch (e) {}
+          watch(p);
+        } else {
+          lines(res.d.answer || "");
+        }
       })
       .catch(function (e) {
         out.style.display = "block";
@@ -116,6 +208,13 @@
   Array.prototype.forEach.call(document.querySelectorAll(".chip"), function (c) {
     c.addEventListener("click", function () { ask(c.textContent); });
   });
+
+  var saved = null;
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) {}
+  if (saved && saved.id && saved.token) {
+    if (saved.question) q.value = saved.question;
+    watch(saved);
+  }
 })();
 </script>
 </body>
