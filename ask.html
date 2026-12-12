@@ -122,7 +122,7 @@
     out.innerHTML = "";
     var l = document.createElement("div");
     l.className = "label";
-    l.textContent = "سؤالك رقم #" + p.id;
+    l.innerHTML = 'سؤالك رقم <bdi dir="ltr">#' + String(p.id).replace(/[^0-9]/g, "") + "</bdi>";
     var b = document.createElement("p");
     b.className = "big";
     b.textContent = "استنى رد الـ Assistant";
